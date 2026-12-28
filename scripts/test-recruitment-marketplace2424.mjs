@@ -22,7 +22,6 @@ const expectedHashes = {
   'src/features/workforce/WorkAvailabilitySchedule.tsx': '0e743c3f39d890f123f5be38ce10cd6403931ab75806c045af672a4ad9e2ad2e',
   'src/features/workforce/FieldWorkerDashboard.tsx': 'a7dd4a3ff7294d1cfa309d5794462757b3a03c304fb0134a50333098e2e54141',
   'src/features/projects/ProjectTeamWorkspace.tsx': '043658f9147c46365e308a22609d0947d38a9cf7d07cd272b3810ef16faa53fc',
-  'src/features/projects/workspacePermissions.ts': 'ab5ec24668bb14a01561610f16a008e1a819ff02fd1879ba268e49f207d99fd7',
   'src/features/projects/projectNavigation.ts': '4108763147b73ad7ddd969711d6b270270941cabfffca7c83c9da512b51104b7',
   'src/features/volunteers/Directory.tsx': 'ae5c781a37e84a2752fccfdb4f94e0753605fef089d0fdc2ed546d78b4e037b9',
   'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',

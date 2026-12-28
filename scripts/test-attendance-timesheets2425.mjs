@@ -20,7 +20,6 @@ const protectedHashes = {
   'src/lib/supabase/database.types.ts': 'e29703de0d84d0335ca185a20e155ff1d96d2558ac7e7a8e413b9c36c29a3761',
   'src/app/routes.ts': 'b54c0da60b4acb4f7f1b84cb8a9b2d090583e790435402632b6a9c5b34c87879',
   'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
-  'src/features/projects/workspacePermissions.ts': 'ab5ec24668bb14a01561610f16a008e1a819ff02fd1879ba268e49f207d99fd7',
   'src/features/projects/projectNavigation.ts': '4108763147b73ad7ddd969711d6b270270941cabfffca7c83c9da512b51104b7',
   'src/features/workforce/WorkAvailabilitySchedule.tsx': '0e743c3f39d890f123f5be38ce10cd6403931ab75806c045af672a4ad9e2ad2e',
   'src/features/workforce/recruitmentQueries.ts': '8592b68b8cb7a1937bb3864475434888583b73ef7bb9a8df1d2d8a82aefb0aea',

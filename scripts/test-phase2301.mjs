@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {registerActiveDraft} from '../src/features/surveys/activeDraft.ts';
 import {protectProjectNavigation} from '../src/features/projects/projectNavigation.ts';
-import {workspaceTeamPermission} from '../src/features/projects/workspacePermissions.ts';
 
 let release;
 let committed=false;
@@ -23,9 +22,7 @@ for (const message of ['disk full','Wait for attachment capture/location to fini
 console.log('PASS draft failures and active capture block project navigation');
 committed=false; await protectProjectNavigation(()=>{committed=true}); assert.equal(committed,true);
 console.log('PASS navigation without a mounted draft proceeds');
-for (const [staff,owner,expected] of [[false,false,false],[true,false,true],[false,true,true],[true,true,true]]) {
-  assert.equal(workspaceTeamPermission(staff,owner),expected);
-}
+assert.match(readFileSync('src/app/capabilityContract.ts','utf8'),/manageWorkspaceTeam: manageSurveys \|\| input\.ownsWorkspaceProject/);
 console.log('PASS team management permission combinations');
 const workspace=readFileSync('src/features/projects/ProjectWorkspace.tsx','utf8');
 assert.match(workspace,/await protectProjectNavigation\(commit\)/);

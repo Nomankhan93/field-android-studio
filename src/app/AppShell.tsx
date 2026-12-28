@@ -78,8 +78,8 @@ const ProjectWorkspace = lazy(() => import("../features/projects/ProjectWorkspac
 import type {ProjectWorkspaceTab} from "../features/projects/ProjectWorkspace";
 import {getAuthorizedNavigationPages, getCapabilityContract, hasStaffWorkspaceAccess, type NavigationWorkspaceKind} from "./capabilityContract";
 const OrganizationSettings=lazy(()=>import("../features/organizations/OrganizationSettings").then(m=>({default:m.OrganizationSettings})));
-const OrganizationInvitationInbox=lazy(()=>import("../features/organizations/OrganizationSettings").then(m=>({default:m.OrganizationInvitationInbox})));
-import {ReputationCertificates} from "../features/workforce/ReputationCertificates";
+const OrganizationInvitationInbox=lazy(()=>import("../features/organizations/OrganizationInvitationInbox").then(m=>({default:m.OrganizationInvitationInbox})));
+const ReputationCertificates=lazy(()=>import("../features/workforce/ReputationCertificates").then(m=>({default:m.ReputationCertificates})));
 import { APP_VERSION } from "./version";
 const PayablesWorkspace = lazy(()=>import("../features/payables/PayablesWorkspace").then(m=>({default:m.PayablesWorkspace})));
 const ProjectFundingWorkspace = lazy(()=>import("../features/finance/ProjectFundingWorkspace").then(m=>({default:m.ProjectFundingWorkspace})));
@@ -108,13 +108,13 @@ import {lockFieldDevice} from "../features/surveys/fieldOwner";
 const SurveySyncStatus=lazy(()=>import("../features/surveys/SurveySyncStatus").then(m=>({default:m.SurveySyncStatus})));
 
 const Directory = lazy(() => import("../features/volunteers/Directory").then(m => ({default:m.Directory})));
-import { Documents } from "../features/volunteers/Documents";
-import { ExperiencePanel } from "../features/volunteers/ExperiencePanel";
+const Documents=lazy(()=>import("../features/volunteers/Documents").then(m=>({default:m.Documents})));
+const ExperiencePanel=lazy(()=>import("../features/volunteers/ExperiencePanel").then(m=>({default:m.ExperiencePanel})));
 import { ProfileDetailsView } from "../features/volunteers/ProfileDetailsView";
 import { ProfileForm } from "../features/volunteers/ProfileForm";
 import { ProfilePhoto } from "../features/volunteers/ProfilePhoto";
 import { isMissingRpcError, type VolunteerProfileDetail } from "../features/volunteers/profilePrivacy";
-import { InvitationsPanel } from "../features/workforce/InvitationsPanel";
+const InvitationsPanel=lazy(()=>import("../features/workforce/InvitationsPanel").then(m=>({default:m.InvitationsPanel})));
 const WorkforceMarketplace = lazy(() => import("../features/workforce/WorkforceMarketplace").then(m => ({default:m.WorkforceMarketplace})));
 const WorkAvailabilitySchedule = lazy(() => import("../features/workforce/WorkAvailabilitySchedule").then(m => ({default:m.WorkAvailabilitySchedule})));
 const AttendanceWorkspace = lazy(() => import("../features/workforce/AttendanceWorkspace").then(m => ({default:m.AttendanceWorkspace})));
@@ -124,8 +124,8 @@ const FieldWorkerDashboard = lazy(() => import("../features/workforce/FieldWorke
 import { db, rpc } from "../lib/supabase/client";
 import { reportDiagnostic, userFacingError, friendlyError } from "../lib/observability";
 import { revokeOtherSessions, type SignOutScope } from "../lib/sessionRevocation";
-import { MfaSecurityPanel } from "../features/auth/MfaSecurityPanel";
-import { ConsentRetentionPanel } from "../features/privacy/ConsentRetentionPanel";
+const MfaSecurityPanel=lazy(()=>import("../features/auth/MfaSecurityPanel").then(m=>({default:m.MfaSecurityPanel})));
+const ConsentRetentionPanel=lazy(()=>import("../features/privacy/ConsentRetentionPanel").then(m=>({default:m.ConsentRetentionPanel})));
 import { evaluateStepUp, gatedCapabilityForPage, isMfaUnavailableError, isStepUpBlocking, loadMfaState, readOrStartGrace, type MfaClient, type StepUpDecision } from "../lib/mfaStepUp";
 import type { Database } from "../lib/supabase/database.types";
 import { Row } from "../shared/legacyTypes";
@@ -262,6 +262,8 @@ export function Workspace({ session, openField }: { session: Session; openField:
   routeRef.current = browserRoute;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const accountRef = useRef(account);
   accountRef.current = account;
   const pageRef = useRef(page);
@@ -357,23 +359,39 @@ export function Workspace({ session, openField }: { session: Session; openField:
   // relationship-redacted RPC. Pre-00900 the RPC is missing and the
   // card is shown with an honest pending notice instead of a legacy
   // full-row read.
+  const selectedDetailRequest = useRef(0);
   async function fetchSelectedDetail(userId: string) {
+    // Cross-person race guard: only the latest request for the person
+    // still selected, in the same scope and authority epoch, may publish.
+    // A slow response for volunteer A must never render under B's card,
+    // and a detail fetched in one workspace must not surface in another.
+    const request = ++selectedDetailRequest.current;
+    const epoch = authorityEpoch.current;
+    const requestScope = scopeRef.current;
+    const stillCurrent = () =>
+      request === selectedDetailRequest.current &&
+      epoch === authorityEpoch.current &&
+      requestScope === scopeRef.current &&
+      selectedRef.current?.user_id === userId &&
+      Boolean(accessRef.current);
     setSelectedDetail(null);
     setSelectedDetailState("loading");
     try {
       const detail = await rpc("get_volunteer_profile", {
         p_user: userId,
-        p_org: ["poem","personal","onboarding"].includes(scopeRef.current) ? null : scopeRef.current,
+        p_org: ["poem","personal","onboarding"].includes(requestScope) ? null : requestScope,
       }) as unknown as VolunteerProfileDetail;
+      if (!stillCurrent() || detail?.user_id !== userId) return;
       setSelectedDetail(detail);
       setSelectedDetailState("ready");
     } catch (e) {
+      if (!stillCurrent()) return;
       setSelectedDetailState(isMissingRpcError(e) ? "pending-db" : "refused");
     }
   }
   useEffect(() => {
     if (selected?.user_id) void fetchSelectedDetail(selected.user_id);
-    else { setSelectedDetail(null); setSelectedDetailState("idle"); }
+    else { selectedDetailRequest.current++; setSelectedDetail(null); setSelectedDetailState("idle"); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.user_id, scope]);
   async function ensureGeographies(force = false) {
@@ -1089,7 +1107,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
               <Bell size={18}/>{unreadNotifications>0&&<span className="header-notification-count" aria-hidden="true">{unreadNotifications}</span>}
             </button>
             {access.worker && <button type="button" className="secondary header-offline-action" onClick={()=>void requestAuthoringNavigation().then(leave=>{if(leave)openField()})}>Offline field</button>}
-            <Suspense fallback={<span role="status">Checking sync…</span>}><SurveySyncStatus userId={session.user.id} /></Suspense>
+            {access.worker && <Suspense fallback={<span role="status">Checking sync…</span>}><SurveySyncStatus userId={session.user.id} /></Suspense>}
             <span className="release">v{APP_VERSION}</span>
           </div>
         </header>
@@ -1122,12 +1140,12 @@ export function Workspace({ session, openField }: { session: Session; openField:
           )}
           {access.enrollment === 'legacy' && <div className="notice" role="status">Your existing Field Worker access has been preserved. Confirm if you want to use this workspace. <button disabled={busy} onClick={() => void beginOnboarding('worker')}>Confirm Field Worker enrollment</button></div>}
           {accessWorkspace && <section className="panel"><h2>No operational workspace is currently available</h2><p>Your membership may be inactive or your onboarding may be incomplete. Organization members need an authorized admin or project assignment for operational access.</p><button disabled={busy} onClick={() => void beginOnboarding('organization')}>Register an Organization</button><button disabled={busy} onClick={() => void beginOnboarding('worker')}>Join as Field Worker</button><button onClick={() => void load()}>Refresh access</button></section>}
-          {showMfaPanel && <div id={SECURITY_PANEL_ID}><MfaSecurityPanel userId={session.user.id} onSatisfied={()=>setMfaGateRevision(v=>v+1)} /></div>}
-          {showPrivacyPanel && <div id={PRIVACY_PANEL_ID}><ConsentRetentionPanel userId={session.user.id} canManageRetention={Boolean(managePlatformOperations)} /></div>}
+          {showMfaPanel && <div id={SECURITY_PANEL_ID}><Suspense fallback={<p role="status">Loading security settings…</p>}><MfaSecurityPanel userId={session.user.id} onSatisfied={()=>setMfaGateRevision(v=>v+1)} /></Suspense></div>}
+          {showPrivacyPanel && <div id={PRIVACY_PANEL_ID}><Suspense fallback={<p role="status">Loading privacy settings…</p>}><ConsentRetentionPanel userId={session.user.id} canManageRetention={Boolean(managePlatformOperations)} /></Suspense></div>}
           {gatedCapability && mfaDecision?.decision === "allow-grace" && <div className="notice" role="status">Two-factor authentication will be required for this area in {mfaDecision.graceDaysRemaining} day{mfaDecision.graceDaysRemaining === 1 ? "" : "s"}. <button type="button" className="secondary" onClick={()=>setShowMfaPanel(true)}>Enroll now</button></div>}
           {gatedCapability && mfaDecision?.decision === "allow-unavailable" && <div className="notice" role="status">{mfaDecision.message}</div>}
           {gatedCapability && mfaDecision?.decision === "check-failed" && <div className="notice error" role="alert">{mfaDecision.message} <button type="button" className="secondary" onClick={()=>setMfaGateRevision(v=>v+1)}>Retry two-factor check</button> <button type="button" className="secondary" onClick={()=>setShowMfaPanel(true)}>Security (MFA)</button></div>}
-          {mfaBlocked && gatedCapability && mfaDecision?.decision !== "check-failed" && <MfaSecurityPanel userId={session.user.id} gatedCapability={gatedCapability} onSatisfied={()=>setMfaGateRevision(v=>v+1)} />}
+          {mfaBlocked && gatedCapability && mfaDecision?.decision !== "check-failed" && <Suspense fallback={<p role="status">Loading security settings…</p>}><MfaSecurityPanel userId={session.user.id} gatedCapability={gatedCapability} onSatisfied={()=>setMfaGateRevision(v=>v+1)} /></Suspense>}
           {mfaChecking && <p role="status">Checking two-factor status…</p>}
           {validScope && !mfaBlocked && !mfaChecking && (nav.some(([name]) => name === page) || (page==="Project workspace" && Boolean(workspaceProjectId))) && <Suspense fallback={<p role="status">Loading workspace…</p>}><>
           {page === "Reports & Analytics" && validScope && (poem||organizationWorkspace||projectScope) && <ReportsWorkspace key={`${scope}-${reportSelection?.kind}-${reportSelection?.status}`} organization={organizationWorkspace?scope:null} projectId={projectScopeId} geographies={geographies} initial={reportSelection}/>}
@@ -1235,9 +1253,9 @@ export function Workspace({ session, openField }: { session: Session; openField:
                     {selectedDetailState === "loading" && <p role="status">Loading profile…</p>}
                     {selectedDetailState === "pending-db" && <p role="status">Showing the directory card only. Full-profile access activates after the pending database update is applied.</p>}
                     {selectedDetailState === "refused" && <p role="status">Showing the directory card only. Your current relationship with this volunteer does not include full-profile access.</p>}
-                    {selectedDetail?.redacted && <p role="status">Recruitment view: phone, home address, references and photo are withheld until this volunteer has an accepted assignment or active membership with your organization. This profile read was audit-logged.</p>}
-                    {selectedDetail && !selectedDetail.redacted && selected.user_id !== session.user.id && <p role="status">Full profile shown under your current relationship with this volunteer. This read was audit-logged.</p>}
-                    {selectedDetail && !selectedDetail.redacted && (
+                    {selectedDetail && selectedDetail.user_id === selected.user_id && selectedDetail.redacted && <p role="status">Recruitment view: phone, home address, references and photo are withheld until this volunteer has an accepted assignment or active membership with your organization. This profile read was audit-logged.</p>}
+                    {selectedDetail && selectedDetail.user_id === selected.user_id && !selectedDetail.redacted && selected.user_id !== session.user.id && <p role="status">Full profile shown under your current relationship with this volunteer. This read was audit-logged.</p>}
+                    {selectedDetail && selectedDetail.user_id === selected.user_id && !selectedDetail.redacted && (
                       <ProfilePhoto
                         userId={selected.user_id}
                         name={(selected.details as Record<string, string>).full_name || "Volunteer"}
@@ -1246,7 +1264,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
                       />
                     )}
                     <ProfileDetailsView
-                      details={(selectedDetail?.details || selected.details) as Record<string, unknown>}
+                      details={((selectedDetail && selectedDetail.user_id === selected.user_id ? selectedDetail.details : null) || selected.details) as Record<string, unknown>}
                       geographies={geographies}
                     />
                     <ExperiencePanel
@@ -1475,7 +1493,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
               onAttendance={personalWorkspace?(id)=>{setPageState("My Attendance");syncRoute({scope,page:"My Attendance",entityKind:"assignment",entityId:id});}:undefined}
             />
           )}
-          {validScope && <Suspense fallback={null}><OrganizationInvitationInbox userId={session.user.id} onChanged={load}/></Suspense>}
+          {validScope && ["Overview","Invitations","Notifications","Partner NGO application","Access status"].includes(page) && <Suspense fallback={null}><OrganizationInvitationInbox userId={session.user.id} onChanged={load}/></Suspense>}
           {page === "Organization Settings" && validScope && organizationWorkspace && <OrganizationSettings key={scope} organization={scope} userId={session.user.id} geographies={geographies} onChanged={load}/>}
           {page === "Organization Settings" && validScope && ngos && <section className="panel detail"><label className="field">Organization<select value={orgEdit?.id||""} onChange={e=>setOrgEdit(orgs.find(o=>o.id===e.target.value)||null)}><option value="">Choose organization</option>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>{orgEdit&&<OrganizationSettings key={orgEdit.id} organization={orgEdit.id} userId={session.user.id} geographies={geographies} reviewer onChanged={load}/>}</section>}
           {page === "Reputation & Certificates" && validScope && <ReputationCertificates key={scope} userId={session.user.id} organization={organizationWorkspace?scope:null} canManage={Boolean(volunteers)}/>}

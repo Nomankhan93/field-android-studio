@@ -13,8 +13,8 @@ const team = read('src/features/projects/ProjectTeamWorkspace.tsx');
 const css = read('src/features/projects/ProjectTeamWorkspace.module.css');
 const globalCss = read('src/styles/design-system.css');
 const app = read('src/app/AppShell.tsx');
+const permissions = read('src/app/capabilityContract.ts');
 const projectWorkspace = read('src/features/projects/ProjectWorkspace.tsx');
-const permissions = read('src/features/projects/workspacePermissions.ts');
 const migrations = readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')).sort();
 
 const protectedHashes = {
@@ -23,7 +23,6 @@ const protectedHashes = {
   'src/app/navigation.ts': '77f7f2ebe50cd3a432048209a119d0bd0b55766009f70923e3be04c0c6ab2879',
   'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
   'src/features/projects/ProjectWorkspace.tsx': '7dec57949afafb4c74b0842031cb96ca1807991dac082afcc985d78341cf97ba',
-  'src/features/projects/workspacePermissions.ts': 'ab5ec24668bb14a01561610f16a008e1a819ff02fd1879ba268e49f207d99fd7',
   'src/features/projects/projectNavigation.ts': '4108763147b73ad7ddd969711d6b270270941cabfffca7c83c9da512b51104b7',
   'src/features/geography/AreaSelector.tsx': 'a8b3bf675ac07b9f0daa57a1d8549e73911cedf09f67eb7d1b87cbd3e09de03e',
   'src/features/geography/areaSelection.ts': 'ee41f722e48640841e31a0ee8beba9e1075ff4641dbf5c6ad9188187588a48df',
@@ -48,16 +47,16 @@ await ok('revoke_project_staff is preserved', async () => assert.match(team, /re
 await ok('project_staff_roster is preserved', async () => assert.match(team, /project_staff_roster/));
 await ok('team-management boundary remains server/capability driven', async () => {
   assert.match(team, /canManageTeam/);
-  assert.match(permissions, /return surveyManage \|\| ownsWorkspaceProject/);
+  assert.match(permissions, /manageWorkspaceTeam: manageSurveys \|\| input\.ownsWorkspaceProject/);
   assert.match(app, /canManageTeam=\{canManageWorkspaceTeam\}/);
 });
 await ok('Project Manager does not gain team-management permission', async () => {
-  assert.doesNotMatch(permissions, /project_manager/);
+  assert.doesNotMatch(permissions, /manageWorkspaceTeam:[^\n]*projectManager/);
   assert.match(team, /ownStaff\?\.role === 'project_manager'/);
   assert.doesNotMatch(team, /own\?\.role === 'project_manager'[^\n]+setCandidates/);
 });
 await ok('Area Focal does not gain team-management permission', async () => {
-  assert.doesNotMatch(permissions, /area_focal/);
+  assert.doesNotMatch(permissions, /manageWorkspaceTeam:[^\n]*areaFocal/);
   assert.match(team, /role === 'area_focal_person'/);
 });
 await ok('NGO-level project selector remains available', async () => {

@@ -40,8 +40,11 @@ await ok('analysis context identifies the current package release', async () => 
 
 await ok('runtime version remains package-driven', async () => {
   const runtimeVersion = read('src/app/version.ts');
-  assert.match(runtimeVersion, /from\s+["']\.\.\/\.\.\/package\.json["']/);
-  assert.match(runtimeVersion, /APP_VERSION\s*=\s*release\.version/);
+  assert.doesNotMatch(runtimeVersion, /package\.json["']/, 'manifest must not ship in the shell bundle');
+  assert.match(runtimeVersion, /APP_VERSION[^=]*=\s*__APP_VERSION__/);
+  const viteConfig = read('vite.config.ts');
+  assert.match(viteConfig, /__APP_VERSION__:\s*JSON\.stringify\(appVersion\)/);
+  assert.match(viteConfig, /package\.json/, 'version still sourced from package.json at build time');
 });
 
 await ok('core current docs do not advertise the obsolete stabilization release', async () => {

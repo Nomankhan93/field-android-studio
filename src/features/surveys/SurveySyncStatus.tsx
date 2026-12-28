@@ -47,10 +47,12 @@ export function SurveySyncStatus({userId}:{userId:string}){
     const queue=()=>void refresh();
     const onOnline=()=>{setOnline(true);void sync();};
     const onOffline=()=>setOnline(false);
-    window.addEventListener('poem:survey-queue-change',queue);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
-    const timer=window.setInterval(()=>{if(navigator.onLine)void sync();},30000);
+    const onVisible=()=>{if(document.visibilityState==='visible'&&navigator.onLine)void sync();};
+    window.addEventListener('poem:survey-queue-change',queue);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);document.addEventListener('visibilitychange',onVisible);
+    // No background ticking in a hidden tab; sync resumes on visibility.
+    const timer=window.setInterval(()=>{if(navigator.onLine&&document.visibilityState==='visible')void sync();},30000);
     if(navigator.onLine)void sync();
-    return()=>{window.removeEventListener('poem:survey-queue-change',queue);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);window.clearInterval(timer);};
+    return()=>{window.removeEventListener('poem:survey-queue-change',queue);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);document.removeEventListener('visibilitychange',onVisible);window.clearInterval(timer);};
   },[refresh,sync]);
 
   const label=deriveSyncLabel({

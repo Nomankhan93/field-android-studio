@@ -23,7 +23,6 @@ const protectedHashes = new Map([
   ['src/app/capabilityContract.ts', '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62'],
   ['src/app/navigation.ts', '77f7f2ebe50cd3a432048209a119d0bd0b55766009f70923e3be04c0c6ab2879'],
   ['src/features/projects/ProjectWorkspace.tsx', 'f1edb171031d1d2e2d1f5c240470914384e0731ba317fbbe586f8ceaf9dbfdd8'],
-  ['src/features/projects/workspacePermissions.ts', 'ab5ec24668bb14a01561610f16a008e1a819ff02fd1879ba268e49f207d99fd7'],
   ['src/features/projects/projectNavigation.ts', '4108763147b73ad7ddd969711d6b270270941cabfffca7c83c9da512b51104b7'],
   ['src/lib/supabase/client.ts', '1105a65770beb2f4cc954c09ae901707859c16389d21872f2adb41208a4fa6cc'],
   ['src/lib/supabase/database.types.ts', 'e29703de0d84d0335ca185a20e155ff1d96d2558ac7e7a8e413b9c36c29a3761'],
