@@ -1,6 +1,6 @@
 import {acceptCollectionFixture} from './accepted-collection-fixture.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { schemaDb } from './schema-test-db.mjs';
 
 const db = await schemaDb();
@@ -121,14 +121,13 @@ try {
 
   await ok('signup offers worker and organization while staff access is resolved after login', async () => {
     const auth = readFileSync('src/features/auth/Auth.tsx', 'utf8');
-    const intent = readFileSync('src/features/auth/entryIntent.ts', 'utf8');
     assert.match(auth, /Continue to your organization workspace or organization application/i);
     assert.match(auth, /Continue to your Field Worker workspace/i);
     assert.doesNotMatch(auth, /label: "FieldLance Staff"/);
     assert.match(auth, /Choose FieldLance workspace/i);
     assert.match(auth, /Create your FieldLance account/i);
-    assert.match(intent, /poem-workspace-entry-intent/);
-    assert.match(intent, /consumeWorkspaceEntryIntent/);
+    assert.equal(existsSync('src/features/auth/entryIntent.ts'), false, 'dead entryIntent module removed (shell quick wins)');
+    assert.match(auth, /type WorkspaceEntryIntent = "volunteer" \| "ngo"/);
   });
 
   await ok('volunteer profile no longer exposes permanent NGO profile access controls', async () => {

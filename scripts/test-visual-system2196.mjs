@@ -8,7 +8,6 @@ const pkg=JSON.parse(read('package.json'));
 const css=read('src/styles/design-system.css');
 const tokens=read('src/styles/tokens.css');
 const auth=read('src/features/auth/Auth.tsx');
-const intent=read('src/features/auth/entryIntent.ts');
 const shell=read('src/app/AppShell.tsx');
 const nav=read('src/app/navigation.ts');
 const brand=read('src/components/ui/FieldLanceBrand.tsx');
@@ -38,10 +37,10 @@ ok('public signup offers Worker and Organization; login uses server-authorized w
   assert.match(auth,/label: "Field Worker"/);
   assert.match(auth,/label: "Organization"/);
   assert.doesNotMatch(auth,/label: "FieldLance Staff"/);
-  assert.match(intent,/"volunteer" \| "ngo" \| "poem"/);
+  assert.equal(existsSync('src/features/auth/entryIntent.ts'),false,'dead entryIntent module removed');
+  assert.match(auth,/type WorkspaceEntryIntent = "volunteer" \| "ngo"/);
   assert.match(auth,/mode === "signup"/);
   assert.doesNotMatch(auth,/rememberWorkspaceEntryIntent/);
-  assert.match(intent,/poem-workspace-entry-intent/);
 });
 
 ok('navigation groups are centralized per workspace and include worker earnings recruitment and administration',()=>{

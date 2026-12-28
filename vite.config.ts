@@ -1,4 +1,7 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+
+const appVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
@@ -6,6 +9,8 @@ export default defineConfig({
   // are exposed through import.meta.env.
   // Vercel-generated VITE_VERCEL_* metadata stays private.
   envPrefix: ['VITE_SUPABASE_', 'VITE_PUBLIC_APP_'],
+
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
 
   plugins: [react()],
 

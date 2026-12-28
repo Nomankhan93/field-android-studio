@@ -711,6 +711,7 @@
 ./scripts/test-security-baseline245.mjs
 ./scripts/test-session-revocation245.mjs
 ./scripts/test-sharing-realid-gate-00910.mjs
+./scripts/test-shell-quick-wins.mjs
 ./scripts/test-sidebar-minimal-fix.mjs
 ./scripts/test-sidebar-profile-grouping.mjs
 ./scripts/test-sql-authorization.mjs
@@ -786,7 +787,6 @@
 ./src/features/auth/AccountAccess.tsx
 ./src/features/auth/Auth.module.css
 ./src/features/auth/Auth.tsx
-./src/features/auth/entryIntent.ts
 ./src/features/auth/MfaSecurityPanel.tsx
 ./src/features/auth/recoverySession.ts
 ./src/features/cases
@@ -838,6 +838,7 @@
 ./src/features/organizations/NgoOperations.tsx
 ./src/features/organizations/OrganizationDashboard.module.css
 ./src/features/organizations/OrganizationDashboard.tsx
+./src/features/organizations/OrganizationInvitationInbox.tsx
 ./src/features/organizations/OrganizationLogo.module.css
 ./src/features/organizations/OrganizationLogo.tsx
 ./src/features/organizations/OrganizationSettings.tsx
@@ -869,7 +870,6 @@
 ./src/features/projects/ProjectWorkspace.module.css
 ./src/features/projects/ProjectWorkspace.tsx
 ./src/features/projects/ProjectWorkspaceHeader.tsx
-./src/features/projects/workspacePermissions.ts
 ./src/features/registry
 ./src/features/registry/canonical
 ./src/features/registry/canonical/canonical.css

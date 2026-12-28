@@ -102,10 +102,18 @@ export function parseAppRoute(pathname = location.pathname): AppRoute {
   try { parts=clean(pathname); } catch { return unknownRoute(); }
   if (!parts.length) return {kind:"root",scopeHint:null,page:null,organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null};
   if (parts[0] === "reset") return parts.length === 1 ? {kind:"reset",scopeHint:null,page:null,organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null} : unknownRoute();
-  if (parts[0] === "access") return parts.length === 1 ? {kind:"access",scopeHint:"access",page:"Access status",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null} : unknownRoute();
+  if (parts[0] === "access") {
+    if (parts.length === 1) return {kind:"access",scopeHint:"access",page:"Access status",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null};
+    if (parts.length === 2 && parts[1] === "notifications") return {kind:"access",scopeHint:"access",page:"Notifications",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null};
+    return unknownRoute();
+  }
   if (parts[0] === "auth" && parts[1] === "callback") return parts.length === 2 ? {kind:"auth_callback",scopeHint:null,page:null,organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null} : unknownRoute();
   if (parts[0] === "verify") return parts.length <= 2 ? {kind:"verify",scopeHint:null,page:null,organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:parts[1]||null} : unknownRoute();
-  if (parts[0] === "onboarding" && parts[1] === "organization") return parts.length === 2 ? {kind:"onboarding",scopeHint:"onboarding",page:"Partner NGO application",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null} : unknownRoute();
+  if (parts[0] === "onboarding" && parts[1] === "organization") {
+    if (parts.length === 2) return {kind:"onboarding",scopeHint:"onboarding",page:"Partner NGO application",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null};
+    if (parts.length === 3 && parts[2] === "notifications") return {kind:"onboarding",scopeHint:"onboarding",page:"Notifications",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null};
+    return unknownRoute();
+  }
   if (parts[0] === "app") {
     if (parts.length === 1) return genericRoute("personal","personal",null,undefined);
     if (parts[1] === "work" && parts[2] === "opportunities") return parts.length === 3 ? {kind:"personal",scopeHint:"personal",page:"Available Opportunities",organizationId:null,projectId:null,projectTab:null,entityKind:null,entityId:null} : unknownRoute();
@@ -181,8 +189,8 @@ function projectSuffix(tab = "overview", entityKind: RouteEntityKind = null, ent
 
 export function routePath(target: RouteTarget): string {
   const {scope,page,projectId,projectTab="overview",entityKind=null,entityId=null}=target;
-  if (scope === "access") return "/access";
-  if (scope === "onboarding") return "/onboarding/organization";
+  if (scope === "access") return page === "Notifications" ? "/access/notifications" : "/access";
+  if (scope === "onboarding") return page === "Notifications" ? "/onboarding/organization/notifications" : "/onboarding/organization";
   if (projectId) {
     const suffix=projectSuffix(projectTab || "overview",entityKind,entityId);
     if (scope === "poem") return `/staff/projects/${encodeURIComponent(projectId)}${suffix}`;

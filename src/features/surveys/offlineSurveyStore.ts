@@ -421,9 +421,13 @@ export async function markQueuedSurveyPending(
 async function syncQueueOnce(ownerId: string, force=false) {
   const generation=fieldGeneration(ownerId);
   if (!db || !navigator.onLine) return surveyQueueSummary(ownerId);
+  // Queue first: with nothing due there is no work, so skip the
+  // auth-server round trip (getUser) entirely. The 30s tick must be
+  // free for the common empty-queue case.
+  const rows = await queueRows(ownerId);
+  if (!rows.some((row) => row.state === "pending" && (force || row.nextAttemptAt <= Date.now()))) return surveyQueueSummary(ownerId);
   const auth = await db.auth.getUser();
   if (auth.error || auth.data.user?.id !== ownerId) throw new Error("Sign in again as the survey owner before synchronization. Device copies are retained.");
-  const rows = await queueRows(ownerId);
   for (const row of rows) {
     if (row.state !== "pending" || (!force && row.nextAttemptAt > Date.now())) continue;
     try {

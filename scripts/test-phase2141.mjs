@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-import {workspaceTeamPermission} from '../src/features/projects/workspacePermissions.ts';
 let passed=0;
 async function ok(name,fn){await fn();passed++;console.log(`PASS ${name}`)}
 const app=readFileSync('src/app/AppShell.tsx','utf8');
@@ -24,10 +23,8 @@ await ok('NGO workspace exposes project-team management while project workspace 
  assert.match(app,/getCapabilityContract\(\{/);
  assert.match(app,/manageWorkspaceTeam: canManageWorkspaceTeam/);
  assert.match(app,/canManageTeam=\{canManageWorkspaceTeam\}/);
- assert.equal(workspaceTeamPermission(false,false),false,'Project staff alone cannot manage team');
- assert.equal(workspaceTeamPermission(true,false),true,'Authorized staff can manage team');
- assert.equal(workspaceTeamPermission(false,true),true,'Owning organization admin can manage team');
- assert.equal(workspaceTeamPermission(true,true),true);
+ const contract=readFileSync('src/app/capabilityContract.ts','utf8');
+ assert.match(contract,/manageWorkspaceTeam: manageSurveys \|\| input\.ownsWorkspaceProject/,'team management = survey manager or owning org admin; project staff alone cannot');
  assert.match(app,/projectId=\{workspaceProjectId\}/);
 });
 await ok('project team UI uses guarded RPCs for assignment candidate lookup and revocation',async()=>{
