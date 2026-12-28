@@ -101,9 +101,10 @@ export function isIdentifierFingerprint(
 }
 
 export const IDENTITY_INTAKE_OFF_NOTICE =
-  "Real identity-document intake is OFF. Identity verification is not " +
-  "required, no national ID number is collected, and this status only " +
-  "records reviewer decisions on optional supporting evidence.";
+  "Real identity-document intake is OFF on the server. Identity " +
+  "verification is not required, no national ID number is collected, " +
+  "and identity documents, submissions and reviews are not accepted " +
+  "until the owner enables intake.";
 
 export const IDENTITY_UNAVAILABLE_MESSAGE =
   "Identity lifecycle is not available on the hosted service yet " +

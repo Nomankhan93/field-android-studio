@@ -79,9 +79,11 @@ try{
  await as('admin');
  const org=await call('save_organization',[null,JSON.stringify({name:'Photo Partner NGO',status:'active'})]);
  await call('set_membership',[org,ids.ngo,'ngo_admin','active']);
- await as('vol');await call('set_profile_sharing',[org,true]);
+ await db.exec('RESET ROLE');
+ const seedOpp=(await rows(`insert into public.work_opportunities(organization_id,title,description,geography_id,start_date,end_date,reply_by,payment_type,created_by) values($1,'Photo fixture','Fixture',$2,current_date,current_date+30,now()+interval '7 days','unpaid',$3) returning id`,[org,geo,ids.ngo]))[0].id;
+ await db.query(`insert into public.work_invitations(opportunity_id,organization_id,user_id,volunteer_name,status,created_by) values($1,$2,$3,'Vol','pending',$4)`,[seedOpp,org,ids.vol,ids.ngo]);
  await as('ngo');
- await ok('recruitment-tier shared-profile NGO cannot read the profile photo object (00900)',async()=>{
+ await ok('recruitment-tier invited NGO cannot read the profile photo object (00900/00910)',async()=>{
    const objects=await rows("select name from storage.objects where bucket_id='poem-profile-photos'");
    assert.equal(objects.length,0);
  });

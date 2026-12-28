@@ -41,8 +41,8 @@ try {
  console.log('PostgreSQL:',sql('show server_version;'));
  sql(schemaBootstrapSql);
  const migrations=readdirSync('supabase/migrations').filter(n=>n.endsWith('.sql')).sort();
- assert.equal(migrations.length,119);
- assert.deepEqual(migrations.slice(-4),['20261013000870_closure_unification_org_document_quarantine.sql','20261013000880_consent_ledger_hardening_org_doc_delete.sql','20261013000890_pre_gate_grants_rls_hot_fk_indexes.sql','20261013000900_profile_privacy_projection.sql']);
+ assert.equal(migrations.length,120);
+ assert.deepEqual(migrations.slice(-5),['20261013000870_closure_unification_org_document_quarantine.sql','20261013000880_consent_ledger_hardening_org_doc_delete.sql','20261013000890_pre_gate_grants_rls_hot_fk_indexes.sql','20261013000900_profile_privacy_projection.sql','20261013000910_sharing_retirement_real_id_server_gate.sql']);
  // Populated-upgrade rehearses the FL-F01 forward pair by name, not by
  // position: slice(-2) silently changed meaning when 00730/00740 landed,
  // putting the F01 policy (00710) into the "before" state.

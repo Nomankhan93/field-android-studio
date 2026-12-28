@@ -29,8 +29,8 @@ try{
  const projectB=await call('create_survey_project',[orgB,'NGO B Education Pilot',template,geo,50,dates.start,dates.end,'Assess education support','pilot-v1','Explain POEM storage and NGO B purpose.']);
  await db.exec('RESET ROLE');
  await db.query("update public.volunteer_profiles set status='verified' where user_id in ($1,$2)",[ids.collectorA,ids.collectorB]);
- await as('collectorA');await call('set_profile_sharing',[orgA,true]);
- await as('collectorB');await call('set_profile_sharing',[orgB,true]);
+ await as('collectorA');/* 00910: permanent sharing retired; relationship via application/assignment */
+ await as('collectorB');/* 00910: permanent sharing retired; relationship via application/assignment */
  await as('ngoA');await acceptCollectionFixture(db,projectA,ids.collectorA);await call('set_survey_assignment',[projectA,ids.collectorA,true]);
  await as('ngoB');await acceptCollectionFixture(db,projectB,ids.collectorB);await call('set_survey_assignment',[projectB,ids.collectorB,true]);
  async function save(who,project,name,birth){await as(who);return call('save_survey_response',[null,project,null,null,name,birth,'Household '+name,{need:'Education'},{agreed:true,method:'verbal',representative:'Guardian',relationship:'Guardian'},true,0,crypto.randomUUID()])}

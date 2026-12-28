@@ -9,15 +9,17 @@ import {
   isIdentityLifecycleUnavailable,
   type IdentityRecordView,
 } from "../../lib/identityLifecycle";
-import { isDocumentReleased } from "../../lib/documentQuarantine";
+import { REAL_ID_INTAKE_ENABLED, isDocumentReleased } from "../../lib/documentQuarantine";
 import styles from "./Profile.module.css";
 import {friendlyError} from "../../lib/observability";
 
 
-// Identity lifecycle panel (2.45.0 WP-6). Real-ID intake stays OFF: no
-// national ID / CNIC field exists here and no fingerprint is ever sent from
-// the browser. Owners see/submit their own status; reviewers
-// (manageVolunteers-equivalent, enforced again in the RPCs) work the queue.
+// Identity lifecycle panel (2.45.0 WP-6). Real-ID intake stays OFF,
+// server-enforced since migration 00910: no national ID / CNIC field
+// exists here, no fingerprint is ever sent from the browser, and the
+// submit/review forms are hidden while intake is off (the server
+// refuses them too). Owners see their status and may withdraw a
+// pending submission; reviewers may revoke a verified record.
 export function IdentityPanel({
   userId,
   owner,
@@ -119,7 +121,7 @@ export function IdentityPanel({
             record. Verify only after resolving the duplicate out of band.
           </p>
         )}
-        {r.state === "pending_review" && (
+        {REAL_ID_INTAKE_ENABLED && r.state === "pending_review" && (
           <form
             className="document-review"
             onSubmit={(e: FormEvent<HTMLFormElement>) => {
@@ -229,7 +231,8 @@ export function IdentityPanel({
             {shown?.decision_reason &&
               ` Decision reason: ${shown.decision_reason}`}
           </p>
-          {owner &&
+          {REAL_ID_INTAKE_ENABLED &&
+            owner &&
             (!shown ||
               ["unverified", "rejected", "expired", "revoked"].includes(
                 shown.state,
@@ -270,7 +273,7 @@ export function IdentityPanel({
               <p className="fine">
                 To request identity review, first upload an identity document
                 above and wait for quarantine release. Quarantined documents
-                cannot verify identity. This is optional while intake is OFF.
+                cannot verify identity.
               </p>
             ))}
           {owner && shown?.state === "pending_review" && (

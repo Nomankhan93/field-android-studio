@@ -109,9 +109,9 @@ try {
   // These are legacy/direct assignments used only to create canonical test data.
   // Open recruitment opportunities do NOT require permanent profile sharing.
   await as('volA');
-  await call('set_profile_sharing', [org, true]);
+  /* 00910: permanent sharing retired; relationship via application/assignment */
   await as('volB');
-  await call('set_profile_sharing', [org, true]);
+  /* 00910: permanent sharing retired; relationship via application/assignment */
 
   await as('ngo');
   await acceptCollectionFixture(db,projectA,ids.volA);await call('set_survey_assignment', [projectA, ids.volA, true]);
