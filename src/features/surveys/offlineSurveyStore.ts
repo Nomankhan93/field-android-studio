@@ -39,7 +39,7 @@ type StoredQueue = {
   state: QueueState;
   error: string;
   recoveredAt?: number;
-  failureKind?: "rejected" | "unreadable";
+  failureKind?: "rejected" | "unreadable" | "consent_withdrawn";
   cipher: Cipher;
 };
 type StoredDraft = {
@@ -334,13 +334,16 @@ export async function recoverAttentionSurvey(ownerId: string, id: string) {
   const row = (await queueRows(ownerId)).find(item => item.id === id && item.state === "needs_attention");
   // Old queue rows do not prove whether the server committed. Retry those
   // with their original request ID instead of creating a replacement.
-  if (!row || row.failureKind !== "rejected") throw new Error("Only a confirmed server rejection can be recovered for editing. Retry the original request first.");
+  if (!row || (row.failureKind !== "rejected" && row.failureKind !== "consent_withdrawn")) throw new Error("Only a confirmed server rejection can be recovered for editing. Retry the original request first.");
   const args = await inspectAttentionSurvey(ownerId, id);
   const consent = args.p_consent as SurveyDeviceDraft["consent"];
   const draft: SurveyDeviceDraft = {
     person: args.p_person || "", household: args.p_household || "",
     name: args.p_name || "", birth: args.p_birth || "", householdLabel: args.p_household_label || "",
-    answers: args.p_answers as Record<string, Json>, consent,
+    answers: args.p_answers as Record<string, Json>,
+    // A withdrawn-consent copy must be re-consented explicitly: the
+    // recovered draft starts un-agreed so saving it is a fresh grant.
+    consent: row.failureKind === "consent_withdrawn" ? { ...consent, agreed: false } : consent,
   };
   const cipher = await encrypt(draft);
   await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);
@@ -381,6 +384,41 @@ export async function discardAttentionSurvey(ownerId: string, id: string) {
 
 export function definitiveSurveySaveError(error: { code?: string | null }) {
   return /^(P0001|22\w{3}|23\w{3}|42501|40001|40P01)$/.test(error.code || "");
+}
+
+export const CONSENT_WITHDRAWN_SAVE_MESSAGE =
+  "Saved on the server, but this person's consent was withdrawn before the form synced, so consent was not re-granted. Reviewers see metadata only and approval is blocked. Obtain fresh consent, then recover this copy for editing and save again — or discard the device copy.";
+
+/**
+ * After a save commits, ask the server whether consent stands withdrawn
+ * for the response (00940: a stale queued form no longer resurrects a
+ * grant). Uses survey_response_detail (present since 00840), so this
+ * degrades gracefully before the owner applies 00940 hosted. Throws on
+ * transport/RPC failure so callers keep the queue copy pending and
+ * replay the idempotent request instead of claiming silent success.
+ */
+export async function surveyConsentWithdrawn(responseId: string): Promise<boolean> {
+  if (!db) throw new Error("Supabase is not configured");
+  const { data, error } = await db.rpc("survey_response_detail", { p_id: responseId });
+  if (error) throw error;
+  return Boolean(data && typeof data === "object" && !Array.isArray(data)
+    && (data as Record<string, unknown>).consent_withdrawn === true);
+}
+
+export async function markQueuedSurveyConsentWithdrawn(
+  ownerId: string,
+  requestId: string,
+  responseId: string,
+) {
+  const rows = await queueRows(ownerId);
+  const row = rows.find((item) => item.id === queueId(ownerId, requestId));
+  if (!row) return;
+  row.state = "needs_attention";
+  row.failureKind = "consent_withdrawn";
+  row.responseId = responseId;
+  row.error = CONSENT_WITHDRAWN_SAVE_MESSAGE;
+  row.updatedAt = Date.now();
+  await putQueue(row);
 }
 
 function retryDelay(attempts: number) {
@@ -466,6 +504,25 @@ async function syncQueueOnce(ownerId: string, force=false) {
         continue;
       }
       if (!args.p_request_id) throw new Error("Queued survey request ID is missing");
+      // 00940: a save that lands after a consent withdrawal is stored
+      // redacted with the withdrawal standing. Surface needs_attention
+      // instead of silently acknowledging it as synced. If this check
+      // itself fails, the catch below keeps the copy pending; replay
+      // is receipt-idempotent and re-checks.
+      if (result.data && await surveyConsentWithdrawn(result.data)) {
+        row.state = "needs_attention";
+        row.failureKind = "consent_withdrawn";
+        row.responseId = result.data;
+        row.error = CONSENT_WITHDRAWN_SAVE_MESSAGE;
+        row.updatedAt = Date.now();
+        await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);
+        window.dispatchEvent(
+          new CustomEvent("poem:survey-synced", {
+            detail: { projectId: row.projectId, responseId: result.data, consentWithdrawn: true },
+          }),
+        );
+        continue;
+      }
       assertFieldGeneration(ownerId,generation);await removeQueuedSurveySave(ownerId, args.p_request_id, result.data);
       window.dispatchEvent(
         new CustomEvent("poem:survey-synced", {
