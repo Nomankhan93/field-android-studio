@@ -237,7 +237,9 @@ export function SurveyForm({
       p_birth: birth || null,
       p_household_label: householdLabel,
       p_answers: visibleAnswers(qs, answers),
-      p_consent: {...consent, governance_version: project.governance_version,template_id:template.id},
+      // consent_captured_at freezes at submit/queue time: a form queued
+      // before a consent withdrawal must not re-grant on sync (00940).
+      p_consent: {...consent, governance_version: project.governance_version,template_id:template.id,consent_captured_at:new Date().toISOString()},
       p_submit: button?.value === "submit",
       p_version: response?.version || 0,
     });

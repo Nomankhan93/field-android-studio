@@ -26,7 +26,7 @@ try{
       '2.18.3 payment boundary migration 00930 must remain present',
     );
     assert.equal(
-      migrations.some(x=>x.includes('2183')||x.includes('00940')),
+      migrations.some(x=>x.includes('2183')||x.startsWith('20261008000940')), /* 00940 consent ordering is in the 20261013 chain, not the 2.18 payment chain */
       false,
       '2.18.3 must remain migration-free',
     );

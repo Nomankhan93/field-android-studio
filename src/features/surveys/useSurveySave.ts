@@ -5,8 +5,11 @@ import {
   assertOwner,
   definitiveSurveySaveError,
   enqueueSurveySave,
+  CONSENT_WITHDRAWN_SAVE_MESSAGE,
   markQueuedSurveyAttention,
+  markQueuedSurveyConsentWithdrawn,
   markQueuedSurveyPending,
+  surveyConsentWithdrawn,
   removeQueuedSurveySave,
 } from "./offlineSurveyStore";
 import {friendlyError} from "../../lib/observability";
@@ -94,6 +97,20 @@ export function useSurveySave(
           }
           setUncertain(true);
           throw result.error;
+        }
+        // 00940: saved-but-withdrawn is not silent success. Keep the
+        // device copy as needs_attention and tell the collector fresh
+        // consent is required. A failed check falls through to the
+        // pending/queued path below via the outer catch (durable copy
+        // retained, receipt replay re-checks on sync).
+        if (result.data && await surveyConsentWithdrawn(result.data)) {
+          if (durable) await markQueuedSurveyConsentWithdrawn(ownerId, requestId, result.data);
+          request.current = null;
+          setUncertain(false);
+          settled.current = true;
+          callbackStarted = true;
+          setError(CONSENT_WITHDRAWN_SAVE_MESSAGE);
+          return;
         }
         if (durable) await removeQueuedSurveySave(ownerId, requestId, result.data);
         request.current = null;

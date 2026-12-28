@@ -15,6 +15,7 @@ docs/AUTH-SESSION-2.41.12.md
 docs/CLOSURE-ORG-DOCUMENT-QUARANTINE.md
 docs/COMMANDS-2.41.5.md
 docs/CONSENT-LEDGER-HARDENING.md
+docs/CONSENT-ORDERING-00940.md
 docs/CORRECTIVE-2.41.1.md
 docs/CSS-ARCHITECTURE.md
 docs/CSS-VISUAL-CHECK.md
@@ -556,6 +557,7 @@ scripts/test-closure-org-docs-quarantine.mjs
 scripts/test-closure-ui2431f.mjs
 scripts/test-closure2431f.mjs
 scripts/test-collection-dates2415.mjs
+scripts/test-consent-ordering-00940.mjs
 scripts/test-consent-retention245.mjs
 scripts/test-contract-realization2431e.mjs
 scripts/test-corrective2411.mjs
@@ -1054,6 +1056,7 @@ supabase/migrations/20261013000900_profile_privacy_projection.sql
 supabase/migrations/20261013000910_sharing_retirement_real_id_server_gate.sql
 supabase/migrations/20261013000920_assistance_integrity.sql
 supabase/migrations/20261013000930_operations_redaction.sql
+supabase/migrations/20261013000940_survey_consent_ordering.sql
 supabase/snippets/.gitkeep
 tsconfig.json
 VALIDATION-2.43.1-B.md

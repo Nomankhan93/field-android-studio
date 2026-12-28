@@ -51,8 +51,8 @@ ok('routing capability navigation and protected field contracts remain byte-iden
     'src/app/routes.ts': '6ffd31edfaf0d2f459a30a643e4240cc73b8aa954c4a4383827aebc1e8f1d672', // shell quick wins: Notifications routes in onboarding/access (2026-12-28)
     'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
     'src/app/navigation.ts': '7f6730d5dc52be0478e0743d8c4b8c0d1c9f67288185e4ee17e402af519b8e6c', // typed Page union refactor (2026-12-28); labels/groups/mobile/preference behavior equivalence-tested, routing/capability content unchanged
-    'src/features/surveys/SurveyForm.tsx': 'e1a5c26e9e9cf8881f01e6c73552521987fa4357c01ee58167a165f80b06db90', // uiux quick wins: friendly-error routing (2026-12-27),
-    'src/features/surveys/offlineSurveyStore.ts': 'b5f538cba686477ecaed3524cf64911c52ad8d0ab8b5896f3f61034514969b63', // shell quick wins: queue-before-getUser so empty-queue tick does no auth round-trip (2026-12-28)
+    'src/features/surveys/SurveyForm.tsx': 'a5e19b08a30c44c11eb921fb783eb77d1508eea94b62edb3c1a395c4b90d16ce', // uiux quick wins: friendly-error routing (2026-12-27), consent ordering 00940: consent_captured_at stamp at submit (2026-12-28)
+    'src/features/surveys/offlineSurveyStore.ts': 'ddfc496a344712e70adc6f00de5332c76a7d76398f52ffbf223d19a318a9895f', // shell quick wins: queue-before-getUser so empty-queue tick does no auth round-trip (2026-12-28); consent ordering 00940: withdrawn sync surfaces needs_attention (2026-12-28)
     'src/features/cases/BeneficiaryCasesWorkspace.tsx': 'acd68c34fd9e8cdb12e8b418e757895b5e63c3974bad9226d258abe55c7c2baa', // operations redaction 00930: tier-redacted queue/detail rendering + withheld-field labels (2026-12-28)
     'scripts/build-field-worker.mjs': '852cbc7846a38adf73f2bc18642fb9031aa96cf5b5cfa9b3741102aaa22021f9',
   };

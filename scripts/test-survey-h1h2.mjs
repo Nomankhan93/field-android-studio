@@ -72,9 +72,14 @@ try {
     const led=await rows("select event_type from public.consent_ledger where subject_id=$1 order by id",[person.person_id]);
     assert.deepEqual(led.map(r=>r.event_type),['granted','withdrawn']);
   });
-  await ok('H2 save after withdrawal is recorded re-consent', async () => {
-    const r=(await rows('select version,person_id from public.survey_responses where id=$1',[resp1]))[0];
-    await call('save_survey_response',[resp1,project,null,null,null,null,null,{note:'reconsented'},consent,true,r.version]);
+  await ok('H2 save after withdrawal is recorded re-consent only with a fresh capture stamp (00940)', async () => {
+    // Legacy/missing stamp (stale queued form) must not resurrect.
+    let r=(await rows('select version,person_id from public.survey_responses where id=$1',[resp1]))[0];
+    await call('save_survey_response',[resp1,project,null,null,null,null,null,{note:'stale queued'},consent,false,r.version]);
+    let led0=await rows("select event_type from public.consent_ledger where subject_id=$1 order by id",[r.person_id]);
+    assert.deepEqual(led0.map(x=>x.event_type),['granted','withdrawn']);
+    r=(await rows('select version,person_id from public.survey_responses where id=$1',[resp1]))[0];
+    await call('save_survey_response',[resp1,project,null,null,null,null,null,{note:'reconsented'},{...consent,consent_captured_at:new Date().toISOString()},true,r.version]);
     const led=await rows("select event_type from public.consent_ledger where subject_id=$1 order by id",[r.person_id]);
     assert.deepEqual(led.map(x=>x.event_type),['granted','withdrawn','granted']);
   });
