@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { db, rpc } from "../../lib/supabase/client";
 import type { Database } from "../../lib/supabase/database.types";
 import {friendlyError} from "../../lib/observability";
@@ -20,9 +20,7 @@ export function AssistancePanel({
     [rev, setRev] = useState(0),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
-    [kind, setKind] = useState("cash"),
-    [requestId, setRequestId] = useState(() => crypto.randomUUID());
+    [message, setMessage] = useState("");
   useEffect(() => {
     let live = true;
     setBusy(true);
@@ -65,36 +63,6 @@ export function AssistancePanel({
       setBusy(false);
     }
   }
-  function record(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget),
-      form = e.currentTarget;
-    void act(
-      () =>
-        rpc("record_assistance", {
-          p_id: requestId,
-          p_person: personId,
-          p_kind: kind,
-          p_category: text(f, "category"),
-          p_program: text(f, "program"),
-          p_description: text(f, "description"),
-          p_amount: kind === "cash" ? Number(text(f, "amount")) : null,
-          p_quantity: kind !== "cash" ? Number(text(f, "quantity")) : null,
-          p_unit: kind !== "cash" ? text(f, "unit") : null,
-          p_delivered: text(f, "delivered"),
-          p_funding: text(f, "funding"),
-          p_evidence: text(f, "evidence"),
-          p_next: text(f, "next") || null,
-        }),
-      "Assistance recorded.",
-      () => {
-        form.reset();
-        setRequestId(crypto.randomUUID());
-        setKind("cash");
-        setPage(0);
-      },
-    );
-  }
   return (
     <section aria-label="Assistance">
       {error && (
@@ -105,9 +73,11 @@ export function AssistancePanel({
       {message && <p role="status">{message}</p>} <h3>Assistance timeline</h3>
       <p>
         Recorded deliveries for this person in this project. Voided entries
-        remain in history. Use this form only for genuine unplanned/historical
-        support; a ready controlled distribution plan must be delivered from
-        Beneficiary cases so duplicate-support review and plan linkage are preserved.
+        remain in history. Direct assistance recording is retired: new support
+        is recorded only through Beneficiary cases (case, assessed need,
+        approved assistance request, distribution plan, then delivery) so
+        approval and duplicate-support review are preserved. Historical
+        entries below remain visible and can still be voided if incorrect.
       </p>
       {!busy && !entries.length && <p>No assistance entries on this page.</p>}
       {entries.map((a) => (
@@ -198,110 +168,6 @@ export function AssistancePanel({
           Next 50
         </button>
       </div>
-      <details className="survey-question">
-        <summary>Record unplanned / historical assistance</summary>
-        <form onSubmit={record}>
-          <fieldset disabled={busy}>
-            <div className="form-grid">
-              <label className="field">
-                Type
-                <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="cash">Cash (PKR)</option>
-                  <option value="goods">Goods</option>
-                  <option value="service">Service</option>
-                </select>
-              </label>
-              <label className="field">
-                Category
-                <select name="category">
-                  {[
-                    "food",
-                    "education",
-                    "health",
-                    "housing",
-                    "livelihood",
-                    "other",
-                  ].map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Program
-                <input name="program" required minLength={2} maxLength={150} />
-              </label>
-              {kind === "cash" ? (
-                <label className="field">
-                  Amount in PKR
-                  <input
-                    name="amount"
-                    type="number"
-                    min="0.01"
-                    max="1000000000"
-                    step="0.01"
-                    required
-                  />
-                </label>
-              ) : (
-                <>
-                  <label className="field">
-                    Quantity
-                    <input
-                      name="quantity"
-                      type="number"
-                      min="0.001"
-                      max="1000000"
-                      step="0.001"
-                      required
-                    />
-                  </label>
-                  <label className="field">
-                    Unit (e.g. packages, sessions)
-                    <input name="unit" required maxLength={30} />
-                  </label>
-                </>
-              )}
-              <label className="field">
-                Delivery date
-                <input name="delivered" type="date" required />
-              </label>
-              <label className="field">
-                Next eligibility date (optional)
-                <input name="next" type="date" />
-              </label>
-              <label className="field">
-                Funding source
-                <input name="funding" required minLength={2} maxLength={200} />
-              </label>
-              <label className="field">
-                Evidence reference
-                <input
-                  name="evidence"
-                  required
-                  minLength={3}
-                  maxLength={500}
-                  placeholder="Receipt or distribution register reference"
-                />
-              </label>
-            </div>
-            <label className="field">
-              Delivered item / description
-              <textarea
-                name="description"
-                required
-                minLength={3}
-                maxLength={1000}
-              />
-            </label>
-            <p>
-              Check this timeline and possible matches first. After an uncertain
-              save, retry the same form without editing; the request reference
-              prevents a second entry while this form stays open.
-            </p>
-            <button className="primary">Record delivery</button>
-          </fieldset>
-        </form>
-      </details>
     </section>
   );
 }

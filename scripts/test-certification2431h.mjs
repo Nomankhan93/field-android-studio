@@ -23,8 +23,8 @@ let passed=0;const ok=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
 
 ok('I adds exactly two forward corrections after G',()=>{
   assert.equal(pkg.version,release);
-  assert.equal(migrations.at(-1),'20261013000910_sharing_retirement_real_id_server_gate.sql');
-  assert.deepEqual(migrations.slice(-6),['20261013000860_identity_operating_areas_enforcement.sql','20261013000870_closure_unification_org_document_quarantine.sql','20261013000880_consent_ledger_hardening_org_doc_delete.sql','20261013000890_pre_gate_grants_rls_hot_fk_indexes.sql','20261013000900_profile_privacy_projection.sql','20261013000910_sharing_retirement_real_id_server_gate.sql']);
+  assert.equal(migrations.at(-1),'20261013000920_assistance_integrity.sql');
+  assert.deepEqual(migrations.slice(-6),['20261013000870_closure_unification_org_document_quarantine.sql','20261013000880_consent_ledger_hardening_org_doc_delete.sql','20261013000890_pre_gate_grants_rls_hot_fk_indexes.sql','20261013000900_profile_privacy_projection.sql','20261013000910_sharing_retirement_real_id_server_gate.sql','20261013000920_assistance_integrity.sql']);
 });
 ok('H registers local, clone, hosted, backup and activation workflows',()=>{
   for(const key of ['test:certification-2431h','test:client-compat-2431h','test:upgrade-recovery-2431h','certify:2431h','rehearse:clone-2431h','hosted:dry-run-2431h','hosted:backup-2431h','hosted:verify-restore-2431h','hosted:activate-2431h']) assert.ok(pkg.scripts[key],key);

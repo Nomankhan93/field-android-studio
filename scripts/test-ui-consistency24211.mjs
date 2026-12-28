@@ -53,7 +53,7 @@ ok('routing capability navigation and protected field contracts remain byte-iden
     'src/app/navigation.ts': '7f6730d5dc52be0478e0743d8c4b8c0d1c9f67288185e4ee17e402af519b8e6c', // typed Page union refactor (2026-12-28); labels/groups/mobile/preference behavior equivalence-tested, routing/capability content unchanged
     'src/features/surveys/SurveyForm.tsx': 'e1a5c26e9e9cf8881f01e6c73552521987fa4357c01ee58167a165f80b06db90', // uiux quick wins: friendly-error routing (2026-12-27),
     'src/features/surveys/offlineSurveyStore.ts': 'b5f538cba686477ecaed3524cf64911c52ad8d0ab8b5896f3f61034514969b63', // shell quick wins: queue-before-getUser so empty-queue tick does no auth round-trip (2026-12-28)
-    'src/features/cases/BeneficiaryCasesWorkspace.tsx': '28891b8289ff9231c4bd7904bc7439c1e13423c423e0781890fdd8c108743db2', // uiux quick wins: friendly-error routing (2026-12-27),
+    'src/features/cases/BeneficiaryCasesWorkspace.tsx': '1a4b0db1438237847be90a197c910f07c131932f320dc4f4409d98880c119b92', // assistance integrity 00920: delivery amount confirmation + need-override review field (2026-12-28)
     'scripts/build-field-worker.mjs': '852cbc7846a38adf73f2bc18642fb9031aa96cf5b5cfa9b3741102aaa22021f9',
   };
   for (const [path, hash] of Object.entries(expected)) assert.equal(sha(path), hash, `${path} changed unexpectedly`);
