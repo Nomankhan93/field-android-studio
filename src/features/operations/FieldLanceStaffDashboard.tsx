@@ -25,6 +25,7 @@ import { human } from "../../shared/ui/FormFields";
 import { Alert, MetricCard, StatusBadge, type SemanticTone } from "../../components/ui/FieldLanceUI";
 import styles from "./FieldLanceStaffDashboard.module.css";
 import {friendlyError} from "../../lib/observability";
+import {isMissingOperationsRpc} from "../../lib/operationsRedaction";
 
 
 type Tables = Database["public"]["Tables"];
@@ -128,10 +129,18 @@ export function FieldLanceStaffDashboard({
           ? db!.from("survey_responses").select("id,project_id,person_id,collector_id,status,version,review_note,reviewed_by,reviewed_at,created_at,updated_at,governance_version,collection_geography_id").order("created_at", { ascending: false }).limit(8)
           : Promise.resolve({ data: [] as SurveyResponse[], error: null }),
         canManageSurveys
-          ? db!.from("beneficiary_cases").select("*").order("updated_at", { ascending: false }).limit(8)
+          ? call("beneficiary_case_queue", { p_organization: null, p_project: null, p_status: null, p_priority: null, p_limit: 8 })
+              .then((result) => ({ data: ((result as { rows: CaseRow[] }).rows || []), error: null }))
+              .catch((error) => ({ data: [] as CaseRow[], error }))
           : Promise.resolve({ data: [] as CaseRow[], error: null }),
         canManageSurveys
-          ? db!.from("assistance_entries").select("*").order("created_at", { ascending: false }).limit(8)
+          ? call("operations_assistance_recent", { p_organization: null, p_project: null, p_limit: 8 })
+              .then((result) => ({ data: ((result as { rows: Assistance[] }).rows || []), error: null }))
+              .catch(async (error) => {
+                if (!isMissingOperationsRpc(error)) return { data: [] as Assistance[], error };
+                const r = await db!.from("assistance_entries").select("id,project_id,person_id,kind,category,program,amount_pkr,quantity,unit,delivered_on,status,version,created_at").order("created_at", { ascending: false }).limit(8);
+                return { data: (r.data || []) as Assistance[], error: r.error };
+              })
           : Promise.resolve({ data: [] as Assistance[], error: null }),
         canManageFinance ? call("admin_e_wallet_operations_queue", { p_status: null, p_provider: null, p_limit: 200 }) : Promise.resolve(null),
         canManageFinance ? call("admin_e_wallet_provider_reconciliation", { p_status: null, p_provider: null, p_limit: 200 }) : Promise.resolve(null),
@@ -263,7 +272,7 @@ export function FieldLanceStaffDashboard({
       <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">OPERATIONS PRESSURE</span><h3>Recent queues needing attention</h3></div><FileCheck2 size={18} /></div>
         <div className="staff-ops-compact-list">
           {canManageSurveys && surveyReviewQueue.slice(0, 2).map((row) => <article key={row.id}><div><strong>Survey response {row.id.slice(0, 8)}</strong><p>Project {row.project_id.slice(0, 8)} · {dateLabel(row.updated_at)}</p></div><State value={row.status} /></article>)}
-          {canManageSurveys && overdueCases.slice(0, 2).map((row) => <article key={row.id}><div><strong>{row.title}</strong><p>Follow-up due {dateLabel(row.follow_up_on)}</p></div><State value={row.status} /></article>)}
+          {canManageSurveys && overdueCases.slice(0, 2).map((row) => <article key={row.id}><div><strong>{row.title || `CASE-${row.case_no ?? ''} (details withheld)`}</strong><p>Follow-up due {dateLabel(row.follow_up_on)}</p></div><State value={row.status} /></article>)}
           {canManageFinance && withdrawalAttention.slice(0, 2).map((row) => <article key={row.id}><div><strong>{row.amount === null || row.amount === undefined || row.amount === "" || !Number.isFinite(Number(row.amount)) ? "Amount unavailable" : `${row.currency} ${Number(row.amount).toLocaleString("en-PK")}`} · {human(row.provider)}</strong><p>{row.user_name || "Field Worker"} · {dateLabel(row.requested_at)}</p></div><State value={row.status} /></article>)}
           {!(canManageSurveys && ((n("responses","submitted")+n("responses","correction_required")) || (analytics.data?.due_cases||0))) && !(canManageFinance && (analytics.data?.withdrawal_attention||0)) && <Empty>No visible operational queue needs immediate attention.</Empty>}
         </div>

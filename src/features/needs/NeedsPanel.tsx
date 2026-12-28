@@ -5,6 +5,7 @@ import { NeedDetail } from "./NeedDetail";
 import { Pager } from "../../components/ui/Pager";
 import styles from "./NeedsPanel.module.css";
 import {friendlyError} from "../../lib/observability";
+import {isMissingOperationsRpc,OPERATIONS_REDACTION_PENDING_NOTICE,redactionNotice} from "../../lib/operationsRedaction";
 
 export function NeedsPanel({
   projectId,
@@ -28,6 +29,7 @@ export function NeedsPanel({
     [page, setPage] = useState(0),
     [more, setMore] = useState(false),
     [busy, setBusy] = useState(true),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [rev, setRev] = useState(0),
@@ -42,39 +44,69 @@ export function NeedsPanel({
         p_project: projectId,
         p_person: personId || null,
       })) as Record<string, number | string>;
-      let q = db!
-        .from("beneficiary_needs")
-        .select("*")
-        .eq("project_id", projectId)
-        .order("follow_up_on", { ascending: true, nullsFirst: false })
-        .order("id")
-        .range(page * 50, page * 50 + 50);
-      if (personId) q = q.eq("person_id", personId);
-      if (status) q = q.eq("status", status);
-      if (category) q = q.eq("category", category);
-      if (overdue)
-        q = q.in("status", pending).lt("follow_up_on", String(s.utc_today));
-      const r = await q;
-      if (r.error) throw r.error;
-      const items = (r.data || []).slice(0, 50);
-      const ids = [...new Set(items.map((n) => n.person_id))];
-      const n = ids.length
-        ? await db!
-            .from("registry_persons")
-            .select("id,full_name,registry_no")
-            .in("id", ids)
-        : { data: [], error: null };
-      if (n.error) throw n.error;
+      let items: (Need & { beneficiary_name?: string | null; registry_no?: number })[] = [];
+      let hasMore = false;
+      let pageNotice = "";
+      try {
+        const result = (await rpc("operations_needs_page", {
+          p_project: projectId,
+          p_person: personId || null,
+          p_status: status || null,
+          p_category: category || null,
+          p_overdue: overdue,
+          p_page: page,
+        })) as { rows: typeof items; has_more: boolean; redacted?: boolean };
+        items = result.rows || [];
+        hasMore = Boolean(result.has_more);
+        pageNotice = redactionNotice(result as never);
+      } catch (e) {
+        if (!isMissingOperationsRpc(e)) throw e;
+        // Pre-00930 hosted database: explicit columns only.
+        let q = db!
+          .from("beneficiary_needs")
+          .select("id,project_id,person_id,source_response_id,source_response_version,category,description,priority,status,follow_up_on,version,last_reason,identity_snapshot,creation_request,created_by,created_at,updated_by,updated_at")
+          .eq("project_id", projectId)
+          .order("follow_up_on", { ascending: true, nullsFirst: false })
+          .order("id")
+          .range(page * 50, page * 50 + 50);
+        if (personId) q = q.eq("person_id", personId);
+        if (status) q = q.eq("status", status);
+        if (category) q = q.eq("category", category);
+        if (overdue)
+          q = q.in("status", pending).lt("follow_up_on", String(s.utc_today));
+        const r = await q;
+        if (r.error) throw r.error;
+        items = (r.data || []).slice(0, 50) as typeof items;
+        hasMore = (r.data || []).length > 50;
+        pageNotice = OPERATIONS_REDACTION_PENDING_NOTICE;
+        const ids = [...new Set(items.map((n) => n.person_id))];
+        const n = ids.length
+          ? await db!
+              .from("registry_persons")
+              .select("id,full_name,registry_no")
+              .in("id", ids)
+          : { data: [], error: null };
+        if (n.error) throw n.error;
+        const byId = Object.fromEntries((n.data || []).map((p) => [p.id, p]));
+        items = items.map((item) => ({
+          ...item,
+          beneficiary_name: byId[item.person_id]?.full_name,
+          registry_no: byId[item.person_id]?.registry_no,
+        }));
+      }
       if (live) {
         setRows(items);
-        setMore((r.data || []).length > 50);
+        setMore(hasMore);
+        setNotice(pageNotice);
         setSummary(s);
         setToday(String(s.utc_today));
         setNames(
           Object.fromEntries(
-            (n.data || []).map((p) => [
-              p.id,
-              `${p.full_name} · BEN-${p.registry_no}`,
+            items.map((n) => [
+              n.person_id,
+              n.beneficiary_name
+                ? `${n.beneficiary_name} · BEN-${n.registry_no}`
+                : `BEN-${n.registry_no ?? "withheld"}`,
             ]),
           ),
         );
@@ -170,6 +202,7 @@ export function NeedsPanel({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {notice && <p role="status">{notice}</p>}
       <div className="form-grid">
         <label className="field">
           Status
@@ -219,7 +252,7 @@ export function NeedsPanel({
       {!busy && !rows.length && <p>No needs match these filters.</p>}
       {rows.map((n) => (
         <article className="document-row" key={n.id}>
-          <strong>{n.description}</strong>
+          <strong>{n.description || `${n.category} need (details withheld)`}</strong>
           <p>{names[n.person_id] || n.person_id}</p>
           <p>
             {n.category} · {n.priority} priority · {title(n.status)} ·

@@ -138,9 +138,17 @@ export async function notificationSourceVisible(row: Row): Promise<boolean> {
     }
     try {
       const delegated = await rpc("my_delegated_case_detail", { p_case: ref }) as Record<string, unknown> | null;
-      return Boolean(delegated && Object.keys(delegated).length);
+      if (delegated && Object.keys(delegated).length) return true;
     } catch (error) {
-      if ((error as {code?:string}).code === "P0001" && (error as Error).message === "Assigned beneficiary case access required") return false;
+      if (!((error as {code?:string}).code === "P0001" && (error as Error).message === "Assigned beneficiary case access required")) throw error;
+    }
+    // Platform/auditor direct rows are RLS-withheld after 00930;
+    // the tier-redacted detail RPC decides reachability instead.
+    try {
+      const detail = await rpc("beneficiary_case_detail", { p_case: ref }) as Record<string, unknown> | null;
+      return Boolean(detail && Object.keys(detail).length);
+    } catch (error) {
+      if ((error as {code?:string}).code === "P0001") return false;
       throw error;
     }
   }

@@ -36,9 +36,10 @@ try{
  async function save(who,project,name,birth){await as(who);return call('save_survey_response',[null,project,null,null,name,birth,'Household '+name,{need:'Education'},{agreed:true,method:'verbal',representative:'Guardian',relationship:'Guardian'},true,0,crypto.randomUUID()])}
  const responseA=await save('collectorA',projectA,'Ahmed Ali','2012-03-04');
  const responseB=await save('collectorB',projectB,' Ahmed-Ali ','2012-03-04');
- await as('manager');
+ await db.exec('RESET ROLE');/* 00930: platform direct beneficiary rows withheld; fixture read as root */
  const personA=(await rows('select * from public.registry_persons where project_id=$1',[projectA]))[0];
  const personB=(await rows('select * from public.registry_persons where project_id=$1',[projectB]))[0];
+ await as('manager');
  assert(personA&&personB);
  await as('ngoA');await call('review_survey_response',[responseA,'approved','Approved NGO A survey',1]);
  await as('ngoB');await call('review_survey_response',[responseB,'approved','Approved NGO B survey',1]);

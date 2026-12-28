@@ -212,7 +212,7 @@ export function TaskCenter({ mode, organizationId = null, projectId = null, onNa
       {!loading && displayRows.map((task) => <article id={`task-${task.id}`} className={`${styles.taskCenterCard} ${task.overdue ? "overdue" : ""} ${initialTaskId===task.id ? styles.routeFocus : ""}`} key={task.id}>
         {initialTaskId===task.id && <p className="notice">Linked task · shown independently of queue filters</p>}
         <div className={styles.taskCenterCardTop}>
-          <div><span className="eyebrow">{task.sla_label || human(task.task_type)}</span><h3>{task.title}</h3><p>{task.description || "Operational follow-up"}</p></div>
+          <div><span className="eyebrow">{task.sla_label || human(task.task_type)}</span><h3>{task.title || human(task.task_type)}</h3><p>{task.description || "Task details withheld for your access tier (metadata view)."}</p></div>
           <div className={styles.taskCenterBadges}><span className={`${styles.taskPriority} ${task.priority}`}>{human(task.priority)}</span><span className={`${styles.taskStatus} ${task.status}`}>{human(task.status)}</span>{task.escalation_level > 0 && <span className={styles.taskEscalation}>Escalation L{task.escalation_level}</span>}</div>
         </div>
         <div className={styles.taskCenterMetaGrid}>

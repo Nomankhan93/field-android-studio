@@ -24,6 +24,7 @@ import { isSurveyRedactionUnavailable, SURVEY_REDACTION_UNAVAILABLE_MESSAGE } fr
 import { Alert, Button, ConfirmDialog, Field, StatusBadge } from "../../components/ui/FieldLanceUI";
 import styles from "./SurveyResponses.module.css";
 import {friendlyError} from "../../lib/observability";
+import {isMissingOperationsRpc,OPERATIONS_REDACTION_PENDING_NOTICE,redactionNotice as operationsRedactionNotice} from "../../lib/operationsRedaction";
 
 
 function responseTone(status: string) {
@@ -231,17 +232,38 @@ export function SurveyProjectDetail({
           .eq("id", project.template_id)
           .single(),
         loadResponses(),
-        db!
-          .from("registry_persons")
-          .select("*")
-          .eq("project_id", project.id)
-          .ilike(
-            "full_name",
-            "%" + lookup.replaceAll("%", "").replaceAll("_", "") + "%",
-          )
-          .order("full_name")
-          .order("id")
-          .range(registryPage * 50, registryPage * 50 + 50),
+        (async (): Promise<{ data: (Person & { household_label?: string | null; household_geography_id?: string })[]; error: null; hasMore: boolean }> => {
+          try {
+            const page = (await rpc("operations_registry_page", {
+              p_project: project.id,
+              p_query: lookup,
+              p_page: registryPage,
+            })) as { rows: (Person & { household_label?: string | null; household_geography_id?: string })[]; has_more: boolean; redacted?: boolean };
+            if (live && page.redacted)
+              setRedactionNotice(operationsRedactionNotice(page as never));
+            return { data: page.rows || [], error: null, hasMore: Boolean(page.has_more) };
+          } catch (e) {
+            if (!isMissingOperationsRpc(e)) throw e;
+            if (live) setRedactionNotice(OPERATIONS_REDACTION_PENDING_NOTICE);
+            const r = await db!
+              .from("registry_persons")
+              .select("id,registry_no,project_id,household_id,full_name,birth_date,identity_status,created_by,created_at,version")
+              .eq("project_id", project.id)
+              .ilike(
+                "full_name",
+                "%" + lookup.replaceAll("%", "").replaceAll("_", "") + "%",
+              )
+              .order("full_name")
+              .order("id")
+              .range(registryPage * 50, registryPage * 50 + 50);
+            if (r.error) throw r.error;
+            return {
+              data: (r.data || []).slice(0, 50) as never,
+              error: null,
+              hasMore: (r.data || []).length > 50,
+            };
+          }
+        })(),
         db!
           .from("survey_assignments")
           .select("*")
@@ -252,15 +274,24 @@ export function SurveyProjectDetail({
       ]);
       for (const x of result) if ("error" in x && x.error) throw x.error;
       const persons = (result[2].data || []).slice(0, 50);
-      const householdIds = [...new Set(persons.map((p) => p.household_id))];
-      let households: Household[] = [];
-      if (householdIds.length) {
+      let households: Household[] = persons
+        .filter((p) => p.household_label !== undefined)
+        .map((p) => ({
+          id: p.household_id,
+          project_id: project.id,
+          label: p.household_label || "Household label withheld",
+          geography_id: p.household_geography_id || project.geography_id,
+          created_by: p.created_by,
+          created_at: p.created_at,
+        })) as Household[];
+      if (!households.length && persons.length) {
+        const householdIds = [...new Set(persons.map((p) => p.household_id))];
         const h = await db!
           .from("registry_households")
-          .select("*")
+          .select("id,project_id,label,geography_id,created_by,created_at")
           .in("id", householdIds);
         if (h.error) throw h.error;
-        households = h.data || [];
+        households = (h.data || []) as Household[];
       }
       const c = await Promise.all(
         ["submitted", "approved", "correction_required"].map((status) =>
@@ -277,7 +308,7 @@ export function SurveyProjectDetail({
         setResponses(result[1].rows);
         setMore(result[1].hasMore);
         setPeople(persons);
-        setRegistryMore((result[2].data || []).length > 50);
+        setRegistryMore(result[2].hasMore);
         setHouses(households);
         setAssignments(result[3].data || []);
         setContracts(result[4].data || []);

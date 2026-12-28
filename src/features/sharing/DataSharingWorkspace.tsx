@@ -4,6 +4,7 @@ import { db, rpc } from "../../lib/supabase/client";
 import type { Database, Json } from "../../lib/supabase/database.types";
 import { Badge, human } from "../../shared/ui/FormFields";
 import {friendlyError} from "../../lib/observability";
+import {isMissingOperationsRpc,OPERATIONS_REDACTION_PENDING_NOTICE} from "../../lib/operationsRedaction";
 
 
 type Tables = Database["public"]["Tables"];
@@ -15,6 +16,14 @@ type Source = {
   organization_id: string;
   organization_name: string;
   active_request: string | null;
+};
+type SharingDetail = {
+  request_id: string;
+  purpose: string;
+  source_note: string | null;
+  poem_note: string | null;
+  grant_purpose: string | null;
+  grant_revoke_reason: string | null;
 };
 type RequestContext = {
   request_id: string;
@@ -71,7 +80,9 @@ export function DataSharingWorkspace({
     [message, setMessage] = useState(""),
     [revision, setRevision] = useState(0),
     [summary, setSummary] = useState<Summary | null>(null),
-    [contexts, setContexts] = useState<Record<string, RequestContext>>({});
+    [contexts, setContexts] = useState<Record<string, RequestContext>>({}),
+    [details, setDetails] = useState<Record<string, SharingDetail>>({}),
+    [notice, setNotice] = useState("");
 
   const orgName = (id: string) => orgs.find((o) => o.id === id)?.name || id;
   const inbound = useMemo(
@@ -92,22 +103,22 @@ export function DataSharingWorkspace({
     setError("");
     try {
       const [requestRows, grantRows] = await Promise.all([
-        db!.from("data_access_requests").select("*").order("created_at", { ascending: false }).limit(500),
-        db!.from("data_access_grants").select("*").order("granted_at", { ascending: false }).limit(500),
+        db!.from("data_access_requests").select("id,canonical_person_id,requesting_project_person_id,requesting_organization_id,source_organization_id,requested_fields,source_approved_fields,requested_expires_at,status,source_reviewed_by,source_reviewed_at,poem_reviewed_by,poem_reviewed_at,version,created_by,created_at,updated_at").order("created_at", { ascending: false }).limit(500),
+        db!.from("data_access_grants").select("id,request_id,canonical_person_id,canonical_version,grantee_organization_id,source_organization_id,fields,valid_from,expires_at,status,version,granted_by,granted_at,revoked_by,revoked_at").order("granted_at", { ascending: false }).limit(500),
       ]);
       if (requestRows.error) throw requestRows.error;
       if (grantRows.error) throw grantRows.error;
-      setRequests(requestRows.data || []);
-      setGrants(grantRows.data || []);
+      setRequests((requestRows.data || []) as Request[]);
+      setGrants((grantRows.data || []) as Grant[]);
       if (organization) {
         const projects = await db!.from("survey_projects").select("id").eq("organization_id", organization).limit(500);
         if (projects.error) throw projects.error;
         const ids = (projects.data || []).map((p) => p.id);
         if (!ids.length) setPeople([]);
         else {
-          const personRows = await db!.from("registry_persons").select("*").in("project_id", ids).order("registry_no").limit(1000);
+          const personRows = await db!.from("registry_persons").select("id,registry_no,project_id,household_id,full_name,identity_status,created_by,created_at,version").in("project_id", ids).order("registry_no").limit(1000);
           if (personRows.error) throw personRows.error;
-          setPeople(personRows.data || []);
+          setPeople((personRows.data || []) as Person[]);
         }
       } else setPeople([]);
     } catch (e) {
@@ -210,6 +221,13 @@ export function DataSharingWorkspace({
     try {
       const value = await rpc("data_access_request_context", { p_request: requestId });
       setContexts((old) => ({ ...old, [requestId]: value as unknown as RequestContext }));
+      try {
+        const detail = await rpc("operations_sharing_detail", { p_request: requestId });
+        setDetails((old) => ({ ...old, [requestId]: detail as unknown as SharingDetail }));
+      } catch (e) {
+        if (isMissingOperationsRpc(e)) setNotice(OPERATIONS_REDACTION_PENDING_NOTICE);
+        else throw e;
+      }
     } catch (e) { setError(friendlyError(e)); }
     finally { setBusy(false); }
   }
@@ -234,6 +252,7 @@ export function DataSharingWorkspace({
     {manage && <SharingRecoveryPanel />}
     {error && <div className="notice error" role="alert">{error}<button onClick={load}>Reload</button></div>}
     {message && <div className="notice success" role="status">{message}<button onClick={() => setMessage("")}>×</button></div>}
+    {notice && <div className="notice" role="status">{notice}</div>}
 
     {organization && <section className="panel detail">
       <h2>Request beneficiary coordination access</h2>
@@ -274,10 +293,10 @@ export function DataSharingWorkspace({
       {!inbound.length && <p>No requests for your NGO.</p>}
       {inbound.map((r) => <article className="document-row" key={r.id}>
         <div className="panel-title"><strong>{orgName(r.requesting_organization_id)}</strong><Badge value={r.status} /></div>
-        <p>{r.purpose}</p><p>Requested until {new Date(r.requested_expires_at).toLocaleDateString()}</p>
+        <p>{details[r.id]?.purpose || "Purpose is withheld from the list; load beneficiary context to view it (audited)."}</p><p>Requested until {new Date(r.requested_expires_at).toLocaleDateString()}</p>
         <p>Requested: {r.requested_fields.map(label).join(" · ")}</p>
         {!contexts[r.id] && <button className="secondary" disabled={busy} onClick={() => loadContext(r.id)}>Load my NGO beneficiary context</button>}
-        {contexts[r.id]?.source_records.map((record) => <p key={record.id}><strong>{ben(record.registry_no)} · {record.full_name}</strong> · {record.birth_date || "Birth date unknown"} · {record.project_title}</p>)}
+        {contexts[r.id]?.source_records.map((record) => <p key={record.id}><strong>{ben(record.registry_no)} · {record.full_name || "identity withheld"}</strong> · {record.birth_date || "Birth date unknown"} · {record.project_title}</p>)}
         {r.status === "pending_source_approval" && <form onSubmit={(e) => reviewSource(e, r)}>
           <fieldset disabled={busy}>
             <div className="detail-fields">{r.requested_fields.map((value) => <label key={value}><input type="checkbox" name={value} defaultChecked /> {label(value)}</label>)}</div>
@@ -285,8 +304,8 @@ export function DataSharingWorkspace({
             <div className="actions"><button className="primary" name="decision" value="approve">Approve selected fields</button><button className="secondary" name="decision" value="reject">Reject request</button></div>
           </fieldset>
         </form>}
-        {r.source_note && <p><strong>Source note:</strong> {r.source_note}</p>}
-        {r.poem_note && <p><strong>FieldLance note:</strong> {r.poem_note}</p>}
+        {details[r.id]?.source_note && <p><strong>Source note:</strong> {details[r.id].source_note}</p>}
+        {details[r.id]?.poem_note && <p><strong>FieldLance note:</strong> {details[r.id].poem_note}</p>}
       </article>)}
     </section>}
 
@@ -296,9 +315,9 @@ export function DataSharingWorkspace({
       {!poemQueue.length && <p>No requests awaiting FieldLance authorization.</p>}
       {poemQueue.map((r) => <article className="document-row" key={r.id}>
         <div className="panel-title"><strong>{orgName(r.requesting_organization_id)} → {orgName(r.source_organization_id)}</strong><Badge value={r.status} /></div>
-        <p>{r.purpose}</p>
+        <p>{details[r.id]?.purpose || "Purpose is withheld from the list; load review context to view it (audited). Identity stays redacted for platform standing access."}</p>
         {!contexts[r.id] && <button className="secondary" disabled={busy} onClick={() => loadContext(r.id)}>Load review context</button>}
-        {contexts[r.id] && <div className="detail-fields"><div><small>Requesting record</small><p>{contexts[r.id].requesting_record ? `${ben(contexts[r.id].requesting_record!.registry_no)} · ${contexts[r.id].requesting_record!.full_name}` : "—"}</p></div><div><small>Source NGO records</small>{contexts[r.id].source_records.map((record) => <p key={record.id}>{ben(record.registry_no)} · {record.full_name} · {record.project_title}</p>)}</div></div>}
+        {contexts[r.id] && <div className="detail-fields"><div><small>Requesting record</small><p>{contexts[r.id].requesting_record ? `${ben(contexts[r.id].requesting_record!.registry_no)} · ${contexts[r.id].requesting_record!.full_name || "identity withheld"}` : "—"}</p></div><div><small>Source NGO records</small>{contexts[r.id].source_records.map((record) => <p key={record.id}>{ben(record.registry_no)} · {record.full_name || "identity withheld"} · {record.project_title}</p>)}</div></div>}
         <form onSubmit={(e) => reviewPoem(e, r)}>
           <fieldset disabled={busy}>
             <div className="detail-fields">{(r.source_approved_fields || []).map((value) => <label key={value}><input type="checkbox" name={value} defaultChecked /> {label(value)}</label>)}</div>
@@ -317,7 +336,7 @@ export function DataSharingWorkspace({
         const grant=grants.find((g) => g.request_id===r.id);
         return <article className="document-row" key={r.id}>
           <div className="panel-title"><strong>{orgName(r.source_organization_id)}</strong><Badge value={r.status} /></div>
-          <p>{r.purpose}</p><p>Requested: {r.requested_fields.map(label).join(" · ")}</p>
+          <p>{details[r.id]?.purpose || "Purpose withheld from the list."}</p>{!contexts[r.id] && <button className="secondary" disabled={busy} onClick={() => loadContext(r.id)}>Load request detail</button>}<p>Requested: {r.requested_fields.map(label).join(" · ")}</p>
           {grant && <><p>Grant: {grant.status} · expires {new Date(grant.expires_at).toLocaleString()}</p>{grant.grantee_organization_id===organization && grant.status==="active" && new Date(grant.expires_at)>new Date() && <button className="secondary" disabled={busy} onClick={() => showSummary(grant)}>View approved summary</button>}</>}
         </article>;
       })}
@@ -328,7 +347,7 @@ export function DataSharingWorkspace({
       {!grants.length && <p>No grants visible in this workspace.</p>}
       {grants.map((g) => <article className="document-row" key={g.id}>
         <div className="panel-title"><strong>{orgName(g.grantee_organization_id)} ← {orgName(g.source_organization_id)}</strong><Badge value={g.status === "active" && new Date(g.expires_at).getTime() <= Date.now() ? "expired" : g.status} /></div>
-        <p>{g.revoke_reason}</p><p>{g.fields.map(label).join(" · ")}</p><p>Expires {new Date(g.expires_at).toLocaleString()}</p>
+        <p>{details[g.request_id]?.grant_revoke_reason || ""}</p><p>{g.fields.map(label).join(" · ")}</p><p>Expires {new Date(g.expires_at).toLocaleString()}</p>
         {(manage || g.source_organization_id===organization) && g.status==="active" && <details><summary>Revoke access</summary><form onSubmit={(e)=>revoke(e,g)}><label className="field">Reason<textarea name="reason" required minLength={5} maxLength={1000}/></label><button className="secondary" disabled={busy}>Revoke immediately</button></form></details>}
       </article>)}
     </section>}

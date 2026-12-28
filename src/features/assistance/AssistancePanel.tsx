@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { db, rpc } from "../../lib/supabase/client";
 import type { Database } from "../../lib/supabase/database.types";
 import {friendlyError} from "../../lib/observability";
+import {isMissingOperationsRpc,OPERATIONS_REDACTION_PENDING_NOTICE,redactionNotice} from "../../lib/operationsRedaction";
 
 type Entry = Database["public"]["Tables"]["assistance_entries"]["Row"];
 const text = (f: FormData, k: string) => String(f.get(k) || "").trim();
@@ -20,25 +21,45 @@ export function AssistancePanel({
     [rev, setRev] = useState(0),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
     [message, setMessage] = useState("");
   useEffect(() => {
     let live = true;
     setBusy(true);
-    db!
-      .from("assistance_entries")
-      .select("*")
-      .eq("person_id", personId)
-      .order("delivered_on", { ascending: false })
-      .order("id")
-      .range(page * 50, page * 50 + 50)
-      .then((r) => {
+    (async () => {
+      try {
+        const result = (await rpc("operations_assistance_page", {
+          p_person: personId,
+          p_page: page,
+        })) as { rows: Entry[]; has_more: boolean; redacted?: boolean; access_tier?: never };
+        if (!live) return;
+        setEntries(result.rows || []);
+        setMore(Boolean(result.has_more));
+        setNotice(redactionNotice(result));
+      } catch (e) {
+        if (!isMissingOperationsRpc(e)) throw e;
+        // Pre-00930 hosted database: explicit columns only.
+        const r = await db!
+          .from("assistance_entries")
+          .select("id,project_id,person_id,kind,category,program,description,amount_pkr,quantity,unit,delivered_on,funding_source,evidence_reference,next_eligible_on,identity_snapshot,created_by,created_at,status,version,void_reason,voided_by,voided_at")
+          .eq("person_id", personId)
+          .order("delivered_on", { ascending: false })
+          .order("id")
+          .range(page * 50, page * 50 + 50);
         if (!live) return;
         if (r.error) setError(friendlyError(r.error));
         else {
-          setEntries((r.data || []).slice(0, 50));
+          setEntries((r.data || []).slice(0, 50) as Entry[]);
           setMore((r.data || []).length > 50);
+          setNotice(OPERATIONS_REDACTION_PENDING_NOTICE);
         }
-        setBusy(false);
+      }
+    })()
+      .catch((e) => {
+        if (live) setError(friendlyError(e));
+      })
+      .finally(() => {
+        if (live) setBusy(false);
       });
     return () => {
       live = false;
@@ -70,7 +91,8 @@ export function AssistancePanel({
           {error}
         </p>
       )}
-      {message && <p role="status">{message}</p>} <h3>Assistance timeline</h3>
+      {message && <p role="status">{message}</p>}
+      {notice && <p role="status">{notice}</p>} <h3>Assistance timeline</h3>
       <p>
         Recorded deliveries for this person in this project. Voided entries
         remain in history. Direct assistance recording is retired: new support
@@ -82,7 +104,7 @@ export function AssistancePanel({
       {!busy && !entries.length && <p>No assistance entries on this page.</p>}
       {entries.map((a) => (
         <article className="document-row" key={a.id}>
-          <h4>{a.description}</h4>
+          <h4>{a.description || `${a.category} assistance (details withheld)`}</h4>
           <p>
             <strong>
               {a.kind === "cash"
@@ -92,9 +114,9 @@ export function AssistancePanel({
             · {a.category} · {a.status}
           </p>
           <p>
-            {a.delivered_on} · {a.program} · Funded by {a.funding_source}
+            {a.delivered_on} · {a.program}{a.funding_source ? ` · Funded by ${a.funding_source}` : ""}
           </p>
-          <p>Evidence reference: {a.evidence_reference}</p>
+          {a.evidence_reference && <p>Evidence reference: {a.evidence_reference}</p>}
           {a.next_eligible_on && (
             <p>
               Next eligibility date: {a.next_eligible_on} (recorded guidance)

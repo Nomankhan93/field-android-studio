@@ -48,9 +48,10 @@ await ok('Staff Operations reads existing authoritative sources and guarded fina
     'work_applications',
     'work_assignments',
     'survey_responses',
-    'beneficiary_cases',
-    'assistance_entries',
   ]) assert.match(dashboard, new RegExp(`from\\("${table}"\\)`));
+  // 00930: cases/assistance via tier-redacted RPCs, not direct table reads.
+  assert.match(dashboard, /beneficiary_case_queue/);
+  assert.match(dashboard, /operations_assistance_recent/);
   assert.match(dashboard, /admin_e_wallet_operations_queue/);
   assert.match(dashboard, /admin_e_wallet_provider_reconciliation/);
   assert.doesNotMatch(dashboard, /\.insert\(|\.update\(|\.delete\(/);

@@ -3,6 +3,7 @@ import { db, rpc } from "../../lib/supabase/client";
 import { Entry, Link, Need, states, T, title, val } from "./model";
 import { Pager } from "../../components/ui/Pager";
 import {friendlyError} from "../../lib/observability";
+import {isMissingOperationsRpc,OPERATIONS_REDACTION_PENDING_NOTICE,redactionNotice} from "../../lib/operationsRedaction";
 
 export function NeedDetail({
   id,
@@ -28,6 +29,7 @@ export function NeedDetail({
     [linkPage, setLinkPage] = useState(0),
     [linkMore, setLinkMore] = useState(false),
     [busy, setBusy] = useState(true),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [rev, setRev] = useState(0),
@@ -42,16 +44,50 @@ export function NeedDetail({
     setHistory([]);
     setLinkHistory([]);
     async function load() {
+      try {
+        const result = (await rpc("operations_need_detail", {
+          p_need: id,
+          p_page: page,
+          p_link_page: linkPage,
+        })) as {
+          need: Need;
+          entries: Entry[];
+          entries_has_more: boolean;
+          links: (Link & { entry: Entry | null })[];
+          links_has_more: boolean;
+          redacted?: boolean;
+        };
+        if (!live) return;
+        setNeed(result.need);
+        setEntries(result.entries || []);
+        setMore(Boolean(result.entries_has_more));
+        setLinks(result.links || []);
+        setLinkMore(Boolean(result.links_has_more));
+        setLinkedEntries(
+          Object.fromEntries(
+            (result.links || [])
+              .filter((l) => l.entry)
+              .map((l) => [l.assistance_id, l.entry as Entry]),
+          ),
+        );
+        setNotice(redactionNotice(result as never));
+        return;
+      } catch (e) {
+        if (!isMissingOperationsRpc(e)) throw e;
+      }
+      // Pre-00930 hosted database: explicit columns only.
       const n = await db!
         .from("beneficiary_needs")
-        .select("*")
+        .select("id,project_id,person_id,source_response_id,source_response_version,category,description,priority,status,follow_up_on,version,last_reason,identity_snapshot,creation_request,created_by,created_at,updated_by,updated_at")
         .eq("id", id)
         .single();
       if (n.error) throw n.error;
+      const entryCols =
+        "id,project_id,person_id,kind,category,program,description,amount_pkr,quantity,unit,delivered_on,funding_source,evidence_reference,next_eligible_on,identity_snapshot,created_by,created_at,status,version,void_reason,voided_by,voided_at";
       const [e, l] = await Promise.all([
         db!
           .from("assistance_entries")
-          .select("*")
+          .select(entryCols)
           .eq("person_id", n.data.person_id)
           .eq("status", "recorded")
           .order("delivered_on", { ascending: false })
@@ -59,7 +95,7 @@ export function NeedDetail({
           .range(page * 50, page * 50 + 50),
         db!
           .from("need_assistance_links")
-          .select("*")
+          .select("need_id,assistance_id,active,version,reason,updated_by,updated_at,project_id,person_id")
           .eq("need_id", id)
           .order("assistance_id")
           .range(linkPage * 50, linkPage * 50 + 50),
@@ -70,7 +106,7 @@ export function NeedDetail({
       const a = displayed.length
         ? await db!
             .from("assistance_entries")
-            .select("*")
+            .select(entryCols)
             .in(
               "id",
               displayed.map((l) => l.assistance_id),
@@ -78,14 +114,15 @@ export function NeedDetail({
         : { data: [], error: null };
       if (a.error) throw a.error;
       if (live) {
-        setNeed(n.data);
-        setEntries((e.data || []).slice(0, 50));
+        setNeed(n.data as Need);
+        setEntries((e.data || []).slice(0, 50) as Entry[]);
         setMore((e.data || []).length > 50);
-        setLinks(displayed);
+        setLinks(displayed as Link[]);
         setLinkMore((l.data || []).length > 50);
         setLinkedEntries(
-          Object.fromEntries((a.data || []).map((a) => [a.id, a])),
+          Object.fromEntries((a.data || []).map((a) => [a.id, a as Entry])),
         );
+        setNotice(OPERATIONS_REDACTION_PENDING_NOTICE);
       }
     }
     load()
@@ -173,13 +210,14 @@ export function NeedDetail({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {notice && <p role="status">{notice}</p>}
       {busy && <p role="status">Loading…</p>}
       {need && (
         <>
           <p>
             {need.category} · {title(need.status)} · v{need.version}
           </p>
-          <p>Last review: {need.last_reason}</p>
+          <p>Last review: {need.last_reason || "withheld for your access tier"}</p>
           <form key={need.version} onSubmit={update}>
             <fieldset disabled={busy}>
               <label className="field">
@@ -189,7 +227,7 @@ export function NeedDetail({
                   required
                   minLength={5}
                   maxLength={1000}
-                  defaultValue={need.description}
+                  defaultValue={need.description || ""}
                 />
               </label>
               <div className="form-grid">
@@ -359,16 +397,34 @@ export function NeedDetail({
             className="secondary"
             disabled={busy}
             onClick={async () => {
+              try {
+                const result = (await rpc("operations_need_history", {
+                  p_need: id,
+                })) as {
+                  history: T["need_revisions"]["Row"][];
+                  link_history: T["need_link_revisions"]["Row"][];
+                  redacted?: boolean;
+                };
+                setHistory(result.history || []);
+                setLinkHistory(result.link_history || []);
+                if (result.redacted) setNotice(redactionNotice(result as never));
+                return;
+              } catch (e) {
+                if (!isMissingOperationsRpc(e)) {
+                  setError(friendlyError(e));
+                  return;
+                }
+              }
               const [h, l] = await Promise.all([
                 db!
                   .from("need_revisions")
-                  .select("*")
+                  .select("need_id,version,snapshot,recorded_at")
                   .eq("need_id", id)
                   .order("version", { ascending: false })
                   .limit(50),
                 db!
                   .from("need_link_revisions")
-                  .select("*")
+                  .select("need_id,assistance_id,version,snapshot,recorded_at")
                   .eq("need_id", id)
                   .order("recorded_at", { ascending: false })
                   .order("assistance_id")
@@ -378,11 +434,11 @@ export function NeedDetail({
               if (h.error || l.error)
                 setError(friendlyError(h.error || l.error));
               else {
-                setHistory(h.data || []);
-                setLinkHistory(l.data || []);
+                setHistory((h.data || []) as never);
+                setLinkHistory((l.data || []) as never);
+                setNotice(OPERATIONS_REDACTION_PENDING_NOTICE);
               }
-            }}
-          >
+            }}          >
             Show latest 50 assessment and link revisions
           </button>
           {history.map((h) => (
