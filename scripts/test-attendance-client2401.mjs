@@ -89,6 +89,7 @@ const {FollowupLocationCapture}=load('src/features/cases/DelegatedCasesWorkspace
   '../../lib/observability':{friendlyError:(e)=>e?.message||String(e),userFacingError:(e,f)=>e?.message||f,reportDiagnostic:()=>{}},
   '../../lib/supabase/client':{rpc:async(name,args)=>{assert.equal(name,'record_beneficiary_case_followup_location_versioned');captures.push(structuredClone(args));if(captures.length===1)throw Error('Response lost');return{id:'visit',version:4};}},
   '../../app/version':{APP_VERSION:'2.40.1'},
+  '../../lib/operationsRedaction':{redactionNotice:()=>null,isMissingOperationsRpc:()=>false,OPERATIONS_REDACTION_PENDING_NOTICE:'',OPERATIONS_REDACTED_LABEL:'Withheld'},
   '../../shared/ui/FormFields':{Badge:()=>null},
   '../../components/ui/WorkflowOverview':{EmptyState:()=>null},
   '../../components/ui/FieldLanceUI':{

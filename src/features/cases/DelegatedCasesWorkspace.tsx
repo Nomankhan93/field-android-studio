@@ -6,6 +6,7 @@ import {Alert,Button,Card,DataTable,FilterBar,MetricCard,MobileRecordCard,Sectio
 import styles from './DelegatedCasesWorkspace.module.css';
 import {rpc} from '../../lib/supabase/client';
 import {friendlyError} from "../../lib/observability";
+import {redactionNotice} from '../../lib/operationsRedaction';
 
 
 type Call=(name:string,args?:Record<string,unknown>)=>Promise<unknown>;
@@ -33,13 +34,13 @@ type Need={id:string;category:string;description:string;priority:string;status:s
 type DetailFollowup={
   id:string;parent_followup_id:string|null;need_id:string|null;followup_type:string;due_on:string;status:'scheduled'|'completed'|'cancelled';outcome_status:string|null;
   observations:string|null;beneficiary_feedback:string|null;next_action:string|null;next_follow_up_on:string|null;last_reason:string;version:number;created_at:string;completed_at:string|null;cancellation_reason:string|null;
-  location_latitude:number|null;location_longitude:number|null;location_accuracy_m:number|null;location_permission_state:string|null;location_note:string|null;location_captured_at:string|null;location_recorded_by:string|null;
+  location_latitude:number|null;location_longitude:number|null;location_accuracy_m:number|null;location_permission_state:string|null;location_note:string|null;location_captured_at:string|null;location_recorded_by:string|null;gps_redacted?:boolean;
 };
 type Detail={
   case:{id:string;case_no:number;title:string;summary:string;priority:string;status:string;follow_up_on:string|null;geography_id:string;version:number};
   person:{id:string;registry_no:number;full_name:string};
   project:{id:string;title:string};organization:{id:string;name:string};geography:{id:string;name:string;kind:string};
-  assignment:{id:string;owner_role:string;assigned_at:string};needs:Need[];followups:DetailFollowup[];
+  assignment:{id:string;owner_role:string;assigned_at:string};needs:Need[];followups:DetailFollowup[];gps_redacted?:boolean;
 };
 
 export function DelegatedCasesWorkspace({view='cases',projectId=null,initialCaseId=null,onSelectedCaseChange}:{view?:'cases'|'followups';projectId?:string|null;initialCaseId?:string|null;onSelectedCaseChange?:(caseId:string|null)=>void}){
@@ -109,6 +110,7 @@ export function DelegatedCasesWorkspace({view='cases',projectId=null,initialCase
     {detail&&<Card className={styles.detailCard} aria-label="Delegated case detail">
       <SectionHeader eyebrow={`CASE-${detail.case.case_no}`} title={detail.case.title} description={`${detail.person.full_name} · BEN-${detail.person.registry_no} · ${detail.project.title}`} actions={<Button onClick={()=>selectCase(null)}>Close detail</Button>}/>
       <p>{detail.case.summary}</p>
+      {detail.gps_redacted&&<Alert title="Exact GPS withheld" tone="info">{redactionNotice({gps_redacted:true})}</Alert>}
       <p><strong>{detail.case.priority} priority · {label(detail.case.status)}</strong> · {detail.geography.name} · delegated as {label(detail.assignment.owner_role)}</p>
 
       <h4>Assessed needs</h4>
@@ -152,7 +154,7 @@ function FollowupLocationCapture({followup,busy,run}:{followup:DetailFollowup;bu
   const [working,setWorking]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState('');
   const [pending,setPending]=useState<Record<string,unknown>|null>(null);
   if(!['field_visit','office_visit'].includes(followup.followup_type))return null;
-  if(followup.location_permission_state)return <div className={styles.followupLocationEvidence}><strong>Visit location evidence recorded</strong><p>{followup.location_latitude!=null&&followup.location_longitude!=null?`${Number(followup.location_latitude).toFixed(5)}, ${Number(followup.location_longitude).toFixed(5)} · ${Math.round(Number(followup.location_accuracy_m||0))} m accuracy`:followup.location_note||'Location unavailable'}{followup.location_captured_at?` · ${new Date(followup.location_captured_at).toLocaleString()}`:''}</p></div>;
+  if(followup.location_permission_state)return <div className={styles.followupLocationEvidence}><strong>Visit location evidence recorded</strong>{followup.gps_redacted&&<p>{redactionNotice({gps_redacted:true})}</p>}<p>{followup.location_latitude!=null&&followup.location_longitude!=null?`${Number(followup.location_latitude).toFixed(5)}, ${Number(followup.location_longitude).toFixed(5)} · ${Math.round(Number(followup.location_accuracy_m||0))} m accuracy`:followup.location_note||(followup.gps_redacted?'Exact coordinates withheld':'Location unavailable')}{followup.location_captured_at?` · ${new Date(followup.location_captured_at).toLocaleString()}`:''}</p></div>;
   async function save(latitude:number|null,longitude:number|null,accuracy:number|null,permission:string,note:string,capturedAt:string|null){
     return submit({p_id:followup.id,p_latitude:latitude,p_longitude:longitude,p_accuracy_m:accuracy,p_permission_state:permission,p_note:note,p_captured_at:capturedAt,p_request_id:crypto.randomUUID(),p_version:followup.version});
   }

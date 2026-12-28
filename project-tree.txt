@@ -33,6 +33,7 @@
 ./docs/MOCK-WALLET-QUARANTINE-FIN03.md
 ./docs/NAVIGATION-CAPABILITY-2.41.14.md
 ./docs/OPERATING-AREAS.md
+./docs/OPERATIONS-REDACTION-00930.md
 ./docs/ORGANIZATION-IDENTITY.md
 ./docs/PAYMENTS-AUDIT-2.18.1.md
 ./docs/PERMISSIONS.md
@@ -628,6 +629,7 @@
 ./scripts/test-offline-mobile24210.mjs
 ./scripts/test-offline-recovery276.mjs
 ./scripts/test-operational-finance2431g.mjs
+./scripts/test-operations-redaction-00930.mjs
 ./scripts/test-organization-workspace2210.mjs
 ./scripts/test-paid-funding-db2431c.mjs
 ./scripts/test-paid-offer-behavior2431cr2.mjs
@@ -964,6 +966,7 @@
 ./src/lib/identityLifecycle.ts
 ./src/lib/mfaStepUp.ts
 ./src/lib/observability.ts
+./src/lib/operationsRedaction.ts
 ./src/lib/organizationIdentity.ts
 ./src/lib/sessionRevocation.ts
 ./src/lib/supabase
@@ -1105,6 +1108,7 @@
 ./supabase/migrations/20261013000900_profile_privacy_projection.sql
 ./supabase/migrations/20261013000910_sharing_retirement_real_id_server_gate.sql
 ./supabase/migrations/20261013000920_assistance_integrity.sql
+./supabase/migrations/20261013000930_operations_redaction.sql
 ./supabase/snippets
 ./supabase/snippets/.gitkeep
 ./tsconfig.json

@@ -91,7 +91,7 @@ export function OrganizationDashboard({ organization, unread, onNavigate, onRepo
         db!.from("work_opportunities").select("*").eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(8),
         db!.from("work_applications").select("*").eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(8),
         db!.from("work_assignments").select("*").eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(8),
-        db!.from("beneficiary_cases").select("*").eq("organization_id", organization.id).order("updated_at", { ascending: false }).limit(8),
+        db!.from("beneficiary_cases").select("id,case_no,organization_id,project_id,person_id,geography_id,title,priority,status,follow_up_on,version,created_at,updated_at").eq("organization_id", organization.id).order("updated_at", { ascending: false }).limit(8),
         db!.from("organization_programs").select("name").eq("organization_id", organization.id),
         db!.from("organization_areas").select("geography_id").eq("organization_id", organization.id),
         countReadyForOffer({organization:organization.id}),
@@ -131,7 +131,7 @@ export function OrganizationDashboard({ organization, unread, onNavigate, onRepo
           ? db!.from("survey_responses").select("id,project_id,person_id,collector_id,status,version,review_note,reviewed_by,reviewed_at,created_at,updated_at,governance_version,collection_geography_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(8)
           : Promise.resolve({ data: [] as Response[], error: null }),
         projectIds.length
-          ? db!.from("assistance_entries").select("*").in("project_id", projectIds).order("created_at", { ascending: false }).limit(8)
+          ? db!.from("assistance_entries").select("id,project_id,person_id,kind,category,program,amount_pkr,quantity,unit,delivered_on,status,version,created_at").in("project_id", projectIds).order("created_at", { ascending: false }).limit(8)
           : Promise.resolve({ data: [] as Assistance[], error: null }),
         assignmentIds.length
           ? db!.from("work_payable_units").select("*").in("assignment_id", assignmentIds).order("created_at", { ascending: false }).limit(8)

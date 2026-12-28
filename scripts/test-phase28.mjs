@@ -36,9 +36,10 @@ try{
  async function save(who,project,name,birth){await as(who);return call('save_survey_response',[null,project,null,null,name,birth,'Household '+name,{need:'Education'},{agreed:true,method:'verbal',representative:'Guardian',relationship:'Guardian'},true,0,crypto.randomUUID()])}
  const responseA=await save('collectorA',projectA,'Ahmed Ali','2012-03-04');
  const responseB=await save('collectorB',projectB,' Ahmed-Ali ','2012-03-04');
- await as('manager');
+ await db.exec('RESET ROLE');/* 00930: platform direct beneficiary rows withheld; fixture read as root */
  const personA=(await rows('select * from public.registry_persons where project_id=$1',[projectA]))[0];
  const personB=(await rows('select * from public.registry_persons where project_id=$1',[projectB]))[0];
+ await as('manager');
  assert(personA&&personB);
  await as('ngoA');await call('review_survey_response',[responseA,'approved','Approved NGO A survey',1]);
  await as('ngoB');await call('review_survey_response',[responseB,'approved','Approved NGO B survey',1]);
@@ -69,7 +70,7 @@ try{
  for(const args of [['','bogus',0,25],['','all',0,500],['','all',-1,25]])await deny(()=>call('search_canonical_registry',args),/Invalid/);await deny(()=>call('canonical_workbench_detail',[c.id,'documents',0,25]),/Invalid/);console.log('PASS invalid paging and section inputs rejected');
  const sources=await call('canonical_workbench_detail',[c.id,'sources',0,1]);assert.equal(sources.rows.length,1);assert.equal(sources.has_more,true);const source2=await call('canonical_workbench_detail',[c.id,'sources',1,1]);assert.notEqual(sources.rows[0].id,source2.rows[0].id);assert(sources.rows[0].organization_name);assert(sources.rows[0].link_reason);console.log('PASS source pagination preserves NGO/project provenance');
  for(const section of ['history','merges','assistance','decisions']){const r=await call('canonical_workbench_detail',[c.id,section,0,25]);assert(r.rows.length>0,section);assert.equal(r.identity.id,c.id)}console.log('PASS history, merge, assistance and decision sections');
- let preview=await call('preview_canonical_review',[personA.id,personB.id]);assert.equal(preview.moved_records,0);assert.equal(preview.source_a.organization_name,'NGO A');await call('apply_canonical_review',[preview,'same_person','Reconfirm existing reviewed links']);assert.equal((await rows('select * from public.canonical_match_decisions'))[0].merge_event_id,mergeEvent);console.log('PASS same-identity preview/review preserves merge lineage');
+ let preview=await call('preview_canonical_review',[personA.id,personB.id]);assert.equal(preview.moved_records,0);assert.equal(preview.source_a.organization_name,'NGO A');await call('apply_canonical_review',[preview,'same_person','Reconfirm existing reviewed links']);assert.equal((await rows('select merge_event_id from public.canonical_match_decisions'))[0].merge_event_id,mergeEvent);console.log('PASS same-identity preview/review preserves merge lineage');
  await deny(()=>call('apply_canonical_review',[preview,'needs_review','Stale decision revision']),/changed/);await deny(()=>call('apply_canonical_review',[{},'same_person','Missing concurrency tokens']),/stale/);console.log('PASS stale decision and missing preview guards');
  preview=await call('preview_canonical_review',[personA.id,personB.id]);await as('ngoA');await call('correct_registry_person',[personA.id,'Corrected source name','2012-03-04',personA.household_id,'Verified source correction',personA.version]);await as('manager');await deny(()=>call('apply_canonical_review',[preview,'same_person','Outdated source comparison']),/stale/);console.log('PASS source correction invalidates workbench preview');
  const mergePage=await call('canonical_workbench_detail',[c.id,'merges',0,25]);
@@ -91,10 +92,12 @@ try{
  const old=await call('preview_canonical_review',[personA.id,personB.id]);
  assert.equal(old.moved_records,1);
 
+ await db.exec('RESET ROLE');/* 00930 fixture read */
  const currentPersonA=(await rows(
-  'select * from public.registry_persons where id=$1',
+  'select version from public.registry_persons where id=$1',
   [personA.id]
  ))[0];
+ await as('manager');
 
  const active=await call('canonical_person_summary',[personA.id]);
 
@@ -112,6 +115,6 @@ try{
  console.log('PASS canonical-only change invalidates preview');
  const ready=await call('preview_canonical_review',[personA.id,personB.id]);await call('apply_canonical_review',[ready,'different_people','Reviewed separate identities']);const needs=await call('preview_canonical_review',[personA.id,personB.id]);await call('apply_canonical_review',[needs,'needs_review','Further evidence is required']);const final=await call('preview_canonical_review',[personA.id,personB.id]);const newEvent=await call('apply_canonical_review',[final,'same_person','Reviewed merge from workbench']);assert(newEvent);console.log('PASS all three reviewed decision paths and actual merge');
  await as('super');const audit=await rows("select distinct action from public.audit_events where action like 'canonical_%'");for(const action of ['canonical_registry_searched','canonical_workbench_viewed','canonical_review_previewed','canonical_match_reviewed'])assert(audit.some(a=>a.action===action));console.log('PASS reads, previews and decisions audited');
- await as('ngoB');assert.equal((await rows('select * from public.canonical_persons')).length,0);console.log('PASS raw canonical identities remain hidden from NGOs');
+ await as('ngoB');assert.equal((await rows('select id from public.canonical_persons')).length,0);console.log('PASS raw canonical identities remain hidden from NGOs');
  console.log('14 Phase 2.8 workbench SQL scenarios passed');
 }finally{await db.close()}

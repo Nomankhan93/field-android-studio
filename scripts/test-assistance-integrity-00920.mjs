@@ -99,11 +99,11 @@ try{
   async function readyPlan(plan,request){
     await as('pm');
     await call('create_assistance_distribution_plan',[plan,request,'distribution_site','Integrity distribution point','Field Team A','Verify beneficiary and approved request before handover','Prepare approved request for delivery']);
-    let p=await one('select * from public.assistance_distribution_plans where id=$1',[plan]);
+    let p=await one('select version from public.assistance_distribution_plans where id=$1 /* 00930: explicit safe columns */',[plan]);
     await call('schedule_assistance_distribution_plan',[plan,dates.schedule_start,dates.schedule_end,'Schedule approved assistance delivery',p.version]);
-    p=await one('select * from public.assistance_distribution_plans where id=$1',[plan]);
+    p=await one('select version from public.assistance_distribution_plans where id=$1 /* 00930: explicit safe columns */',[plan]);
     await call('mark_assistance_distribution_plan_ready',[plan,'Team, venue and assistance package confirmed',p.version]);
-    return one('select * from public.assistance_distribution_plans where id=$1',[plan]);
+    return one('select version from public.assistance_distribution_plans where id=$1 /* 00930: explicit safe columns */',[plan]);
   }
 
   let r1=await submittedRequest(rid(1),nid(1),'food','Monthly food support',5000);
@@ -159,7 +159,7 @@ try{
     assert.ok(preview.same_category_window_count>=1);
     assert.ok(preview.same_need_window_count>=1);
     assert.equal(Number(preview.requested_amount_pkr),6000);
-    const plan=await one('select * from public.assistance_distribution_plans where id=$1',[pid(2)]);
+    const plan=await one('select version from public.assistance_distribution_plans where id=$1 /* 00930: explicit safe columns */',[pid(2)]);
     await deny(()=>call('record_assistance_distribution_delivery',[pid(2),aid(12),'Food top-up delivered next day varied amount',dates.today,'Food donor','Receipt FOOD-920-2',null,null,plan.version]),/Duplicate-support review required/i);
     await deny(()=>call('record_assistance_distribution_delivery',[pid(2),aid(12),'Food top-up delivered next day varied amount',dates.today,'Food donor','Receipt FOOD-920-2',null,'PM attempts duplicate override alone',plan.version]),/NGO Admin or POEM/i);
     await as('ngo');

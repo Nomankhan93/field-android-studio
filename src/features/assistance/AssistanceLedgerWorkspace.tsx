@@ -3,6 +3,7 @@ import {Badge} from '../../shared/ui/FormFields';
 import {EmptyState} from '../../components/ui/WorkflowOverview';
 import {rpc} from '../../lib/supabase/client';
 import {friendlyError} from "../../lib/observability";
+import {redactionNotice} from "../../lib/operationsRedaction";
 
 
 type Call=(name:string,args?:Record<string,unknown>)=>Promise<unknown>;
@@ -17,7 +18,7 @@ type LedgerRow={
   void_reason:string|null;voided_at:string|null;planned_delivery:boolean;distribution_plan_id:string|null;distribution_plan_no:number|null;request_id:string|null;request_no:number|null;
   case_id:string|null;case_no:number|null;delivery_link_status:string|null;duplicate_override_used:boolean;
 };
-type Ledger={rows:LedgerRow[];summary:Record<string,number>;limit:number};
+type Ledger={rows:LedgerRow[];summary:Record<string,number>;limit:number;redacted?:boolean;access_tier?:never};
 
 export function AssistanceLedgerWorkspace({organization=null,projectId=null}:{organization?:string|null;projectId?:string|null}){
   const [data,setData]=useState<Ledger>({rows:[],summary:{},limit:100});
@@ -43,6 +44,7 @@ export function AssistanceLedgerWorkspace({organization=null,projectId=null}:{or
     <div className="panel-title"><div><span className="eyebrow">DELIVERED SUPPORT</span><h2>Assistance ledger</h2><p>Authoritative delivered-assistance records. Planned deliveries are linked back to their distribution plan; historical/unplanned records remain visible without being rewritten.</p></div><Badge value="2.19.2"/></div>
     <div className="notice"><strong>Ledger means delivered.</strong> A distribution plan is not delivery until a guarded 2.19.2 action creates an <code>assistance_entries</code> record. Worker payables, project finance and beneficiary support are separate systems.</div>
     {error&&<p className="notice error" role="alert">{error}</p>}
+    {data.redacted&&<p className="notice" role="status">{redactionNotice(data)}</p>}
     <div className="stats">
       <article className="stat"><div>Total</div><b>{data.summary.total??0}</b></article>
       <article className="stat"><div>Recorded</div><b>{data.summary.recorded??0}</b></article>
@@ -61,9 +63,9 @@ export function AssistanceLedgerWorkspace({organization=null,projectId=null}:{or
       {loading&&<p role="status">Loading assistance ledger…</p>}
       {!loading&&!data.rows.length&&<EmptyState>No assistance entries match this authorized scope/filter.</EmptyState>}
       {data.rows.map(row=><article className="document-row" key={row.id}>
-        <div className="panel-title"><div><strong>{row.description}</strong><p>{row.beneficiary_name} · BEN-{row.registry_no} · {row.project_title}</p></div><Badge value={row.status}/></div>
+        <div className="panel-title"><div><strong>{row.description||`${title(row.category)} assistance (details withheld)`}</strong><p>{row.beneficiary_name||'Identity withheld'} · BEN-{row.registry_no??'withheld'} · {row.project_title}</p></div><Badge value={row.status}/></div>
         <p><strong>{row.kind==='cash'?`PKR ${money(row.amount_pkr)}`:`${row.quantity} ${row.unit}`}</strong> · {title(row.category)} · {row.program} · delivered {row.delivered_on}</p>
-        <p>Funded by {row.funding_source} · Evidence: {row.evidence_reference}{row.next_eligible_on?` · Next eligible: ${row.next_eligible_on}`:''}</p>
+        <p>{row.funding_source?`Funded by ${row.funding_source} · `:''}{row.evidence_reference?`Evidence: ${row.evidence_reference}`:'Funding/evidence withheld'}{row.next_eligible_on?` · Next eligible: ${row.next_eligible_on}`:''}</p>
         {row.planned_delivery?<p>Controlled delivery: DP-{row.distribution_plan_no} · AR-{row.request_no} · CASE-{row.case_no}{row.duplicate_override_used?' · duplicate-control override recorded':''}</p>:<p>Source: unplanned / historical assistance record.</p>}
         {row.status==='void'&&<p>Voided: {row.void_reason||'reason unavailable'}{row.voided_at?` · ${new Date(row.voided_at).toLocaleString()}`:''}</p>}
       </article>)}
