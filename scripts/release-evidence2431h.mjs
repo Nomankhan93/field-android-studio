@@ -6,7 +6,7 @@ import { createReadStream, lstatSync, readFileSync, readdirSync } from 'node:fs'
 
 export const release = '2.45.0';
 const baseline = '20261013000600';
-const head = '20261013000910_sharing_retirement_real_id_server_gate.sql';
+const head = '20261013000920_assistance_integrity.sql';
 const version = name => name.split('_')[0];
 
 export function run(command, args) {

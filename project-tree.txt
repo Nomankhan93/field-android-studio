@@ -14,6 +14,7 @@
 ./docs/ACCEPTANCE-2.12.md
 ./docs/ACTIVATION-2.43.1-H.md
 ./docs/ARCHITECTURE.md
+./docs/ASSISTANCE-INTEGRITY-00920.md
 ./docs/AUTH-SESSION-2.41.12.md
 ./docs/CLOSURE-ORG-DOCUMENT-QUARANTINE.md
 ./docs/COMMANDS-2.41.5.md
@@ -543,6 +544,7 @@
 ./scripts/test-analytics-client231.mjs
 ./scripts/test-area-operations.mjs
 ./scripts/test-area-picker.mjs
+./scripts/test-assistance-integrity-00920.mjs
 ./scripts/test-attendance-client2401.mjs
 ./scripts/test-attendance-timesheets2425.mjs
 ./scripts/test-auth-session24112.mjs
@@ -1102,6 +1104,7 @@
 ./supabase/migrations/20261013000890_pre_gate_grants_rls_hot_fk_indexes.sql
 ./supabase/migrations/20261013000900_profile_privacy_projection.sql
 ./supabase/migrations/20261013000910_sharing_retirement_real_id_server_gate.sql
+./supabase/migrations/20261013000920_assistance_integrity.sql
 ./supabase/snippets
 ./supabase/snippets/.gitkeep
 ./tsconfig.json

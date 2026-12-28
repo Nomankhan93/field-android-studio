@@ -45,9 +45,12 @@ try{
  await as('manager');
  const mergeEvent=await call('review_canonical_match',[personA.id,personB.id,'same_person','Same child confirmed from source documents',personA.version,personB.version,0]);
  assert(mergeEvent);
- await as('ngoA');
  const assistance=crypto.randomUUID();
- await call('record_assistance',[assistance,personA.id,'cash','education','School support','School fee',5000,null,null,dates.today,'NGO A Fund','Receipt A',null]);
+ // 00920: direct record_assistance is retired; seed pre-existing ledger
+ // history directly (root fixture), as entries recorded before retirement.
+ await db.exec('RESET ROLE');
+ await db.query("insert into public.assistance_entries(id,project_id,person_id,kind,category,program,description,amount_pkr,delivered_on,funding_source,evidence_reference,identity_snapshot,created_by) values($1,$2,$3,'cash','education','School support','School fee',5000,$4,'NGO A Fund','Receipt A',to_jsonb((select p from public.registry_persons p where p.id=$3)),$5)",[assistance,personA.project_id,personA.id,dates.today,ids.ngoA]);
+ await as('ngoA');
  const need=crypto.randomUUID();
  await call('create_beneficiary_need',[need,responseA,'health','Medical assessment follow-up','high',null,'Approved survey indicates a health support need']);
 

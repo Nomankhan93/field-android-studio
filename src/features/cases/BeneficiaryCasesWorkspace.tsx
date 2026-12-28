@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {Badge} from '../../shared/ui/FormFields';
 import {EmptyState} from '../../components/ui/WorkflowOverview';
-import {Alert,Button,Card,DataTable,FilterBar,MetricCard,MobileRecordCard,SectionHeader,Select,StatusBadge,Tabs,type SemanticTone} from '../../components/ui/FieldLanceUI';
+import {Alert,Button,Card,ConfirmDialog,DataTable,FilterBar,MetricCard,MobileRecordCard,SectionHeader,Select,StatusBadge,Tabs,type SemanticTone} from '../../components/ui/FieldLanceUI';
 import styles from './BeneficiaryCasesWorkspace.module.css';
 import {rpc} from '../../lib/supabase/client';
 import {friendlyError} from "../../lib/observability";
@@ -44,7 +44,7 @@ type LinkedNeed=NeedOption&{link_active:boolean;link_reason:string;link_version:
 type AssistanceRequest={
   id:string;request_no:number;case_id:string;need_id:string;kind:'cash'|'goods'|'service';category:string;program:string;purpose:string;
   requested_amount_pkr:string|null;requested_quantity:string|null;requested_unit:string|null;urgency:string;desired_by:string|null;status:string;version:number;
-  last_reason:string;review_note:string|null;created_at:string;submitted_at:string|null;reviewed_at:string|null;
+  last_reason:string;review_note:string|null;created_at:string;submitted_at:string|null;reviewed_at:string|null;need_override_reason?:string|null;
 };
 type DistributionPlan={
   id:string;plan_no:number;request_id:string;case_id:string;organization_id:string;project_id:string;person_id:string;need_id:string;geography_id:string;
@@ -58,8 +58,8 @@ type DistributionQueueRow={
 };
 type DistributionQueue={rows:DistributionQueueRow[];summary:Record<string,number>;limit:number};
 type Delivery={assistance_id:string;plan_id:string;request_id:string;status:'recorded'|'void';recorded_at:string;voided_at:string|null;duplicate_override_used:boolean;kind:string;category:string;program:string;description:string;amount_pkr:string|null;quantity:string|null;unit:string|null;delivered_on:string;funding_source:string;evidence_reference:string;next_eligible_on:string|null;assistance_status:'recorded'|'void';void_reason:string|null};
-type DuplicateMatch={assistance_id:string;organization_name:string;project_title:string;kind:string;category:string;program:string;description:string;amount_pkr:string|null;quantity:string|null;unit:string|null;delivered_on:string;next_eligible_on:string|null;exact_same_day:boolean;eligibility_overlap:boolean;recent_same_category:boolean;blocking:boolean};
-type DuplicatePreview={blocking_count:number;visible_blocking_count:number;protected_blocking_count:number;recent_count:number;visible_matches:DuplicateMatch[];poem_review_required:boolean;can_override:boolean;override_required:boolean};
+type DuplicateMatch={assistance_id:string;organization_name:string;project_title:string;kind:string;category:string;program:string;description:string;amount_pkr:string|null;quantity:string|null;unit:string|null;delivered_on:string;next_eligible_on:string|null;exact_same_day:boolean;eligibility_overlap:boolean;same_category_window?:boolean;same_need_window?:boolean;recent_same_category:boolean;blocking:boolean};
+type DuplicatePreview={blocking_count:number;visible_blocking_count:number;protected_blocking_count:number;recent_count:number;window_days?:number;same_category_window_count?:number;same_need_window_count?:number;requested_amount_pkr?:string|null;requested_quantity?:string|null;requested_unit?:string|null;visible_matches:DuplicateMatch[];poem_review_required:boolean;can_override:boolean;override_required:boolean};
 
 type CaseFollowup={
   id:string;parent_followup_id:string|null;need_id:string|null;assistance_id:string|null;followup_type:'phone'|'field_visit'|'office_visit'|'partner_feedback'|'document_review'|'other';due_on:string;
@@ -187,7 +187,16 @@ export function BeneficiaryCasesWorkspace({organization=null,projectId=null,init
     const decision=submitter?.value;
     if(decision!=='approve'&&decision!=='reject'){setError('Choose Approve or Reject explicitly.');return}
     const form=new FormData(event.currentTarget);
-    void run(()=>call('review_assistance_request',{p_id:request.id,p_decision:decision,p_note:val(form,'note'),p_version:request.version}),decision==='approve'?'Assistance request approved for planning.':'Assistance request rejected.');
+    const override=decision==='approve'?val(form,'need_override'):'';
+    void run(async()=>{
+      try{
+        return await call('review_assistance_request',{p_id:request.id,p_decision:decision,p_note:val(form,'note'),p_version:request.version,...(override?{p_need_override_reason:override}:{})});
+      }catch(e){
+        const code=(e as {code?:string})?.code;
+        if(override&&(code==='PGRST202'||code==='42883'))throw new Error('Second-request override is not active on the server yet. Deliver or cancel the existing approved request for this need first, or retry after the server update is applied.');
+        throw e;
+      }
+    },decision==='approve'?'Assistance request approved for planning.':'Assistance request rejected.');
   }
 
   const activeNeeds=useMemo(()=>detail?.needs.filter(n=>n.link_active)||[],[detail]);
@@ -331,12 +340,13 @@ export function BeneficiaryCasesWorkspace({organization=null,projectId=null,init
         <p>{request.purpose}</p>
         <p>{request.kind==='cash'?`Requested PKR ${money(request.requested_amount_pkr)}`:`Requested ${request.requested_quantity} ${request.requested_unit}`} · Desired by {request.desired_by||'not specified'} · v{request.version}</p>
         <p>Last reason: {request.last_reason}{request.review_note?` · Review: ${request.review_note}`:''}</p>
+        {request.need_override_reason&&<p><strong>Second active request override:</strong> {request.need_override_reason}</p>}
         {request.status==='draft'&&<div className="actions">
           <form onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);void run(()=>call('submit_assistance_request',{p_id:request.id,p_reason:val(form,'reason'),p_version:request.version}),'Assistance request submitted for review.')}}><label className="field">Submission reason<input name="reason" required minLength={5} maxLength={2000}/></label><button className="fl-button fl-button-primary" disabled={busy}>Submit request</button></form>
           <CancelRequest request={request} busy={busy} run={run}/>
         </div>}
         {request.status==='submitted'&&<>
-          {detail.can_approve_requests?<form onSubmit={event=>reviewRequest(event,request)}><label className="field">Review note<textarea name="note" required minLength={5} maxLength={2000}/></label><div className="actions"><button className="fl-button fl-button-primary" name="decision" value="approve" disabled={busy}>Approve</button><button className="fl-button fl-button-secondary" name="decision" value="reject" disabled={busy}>Reject</button></div></form>:<p><strong>Awaiting NGO Admin / FieldLance survey approval.</strong></p>}
+          {detail.can_approve_requests?<form onSubmit={event=>reviewRequest(event,request)}><label className="field">Review note<textarea name="note" required minLength={5} maxLength={2000}/></label><label className="field">Second active request override reason (only to approve while another approved request for the same need is still undelivered)<textarea name="need_override" minLength={10} maxLength={2000}/></label><div className="actions"><button className="fl-button fl-button-primary" name="decision" value="approve" disabled={busy}>Approve</button><button className="fl-button fl-button-secondary" name="decision" value="reject" disabled={busy}>Reject</button></div></form>:<p><strong>Awaiting NGO Admin / FieldLance survey approval.</strong></p>}
           <CancelRequest request={request} busy={busy} run={run}/>
         </>}
         <DistributionPlans request={request} plans={detail.distribution_plans.filter(plan=>plan.request_id===request.id)} deliveries={detail.deliveries.filter(delivery=>delivery.request_id===request.id)} busy={busy} run={run}/>
@@ -429,7 +439,7 @@ function DistributionPlans({request,plans,deliveries,busy,run}:{request:Assistan
   return <section aria-label={`Distribution planning for AR-${request.request_no}`}>
     <h5>Distribution planning & delivery</h5>
     {!plans.length&&request.status!=='approved'&&<p>Distribution planning becomes available only after this assistance request is approved.</p>}
-    {plans.map(plan=><DistributionPlanCard key={plan.id} plan={plan} deliveries={deliveries.filter(delivery=>delivery.plan_id===plan.id)} busy={busy} run={run}/>)}
+    {plans.map(plan=><DistributionPlanCard key={plan.id} request={request} plan={plan} deliveries={deliveries.filter(delivery=>delivery.plan_id===plan.id)} busy={busy} run={run}/>)}
     {request.status==='approved'&&!active&&<details className={styles.disclosure}><summary>Create distribution plan</summary>
       <p>This creates an operational plan only. It does not record delivery or create an assistance ledger entry.</p>
       <form onSubmit={event=>{event.preventDefault();const formEl=event.currentTarget,form=new FormData(formEl);const payload={p_request:request.id,p_mode:val(form,'mode'),p_location:val(form,'location'),p_responsible:val(form,'responsible'),p_instructions:val(form,'instructions'),p_reason:val(form,'reason')};const id=createIntentId(createIntent,payload);void run(()=>call('create_assistance_distribution_plan',{p_id:id,...payload}),'Draft distribution plan created.').then(result=>{if(result!==null){createIntent.current=null;formEl.reset()}})}}>
@@ -448,7 +458,7 @@ function DistributionPlans({request,plans,deliveries,busy,run}:{request:Assistan
   </section>;
 }
 
-function DistributionPlanCard({plan,deliveries,busy,run}:{plan:DistributionPlan;deliveries:Delivery[];busy:boolean;run:(task:()=>Promise<unknown>,message:string)=>Promise<unknown>}){
+function DistributionPlanCard({request,plan,deliveries,busy,run}:{request:AssistanceRequest;plan:DistributionPlan;deliveries:Delivery[];busy:boolean;run:(task:()=>Promise<unknown>,message:string)=>Promise<unknown>}){
   const recorded=deliveries.find(delivery=>delivery.status==='recorded');
   const voided=deliveries.filter(delivery=>delivery.status==='void');
   return <article className={styles.recordCard}>
@@ -470,26 +480,40 @@ function DistributionPlanCard({plan,deliveries,busy,run}:{plan:DistributionPlan;
       <fieldset disabled={busy}><div className="form-grid"><label className="field">Start<input name="start" type="datetime-local" required defaultValue={localDateTime(plan.scheduled_start)}/></label><label className="field">End (optional)<input name="end" type="datetime-local" defaultValue={localDateTime(plan.scheduled_end)}/></label></div><label className="field">Schedule reason<input name="reason" required minLength={5} maxLength={2000}/></label><button className="fl-button fl-button-primary">{plan.status==='draft'?'Schedule plan':'Reschedule plan'}</button></fieldset>
     </form>}
     {plan.status==='scheduled'&&<form onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);void run(()=>call('mark_assistance_distribution_plan_ready',{p_id:plan.id,p_reason:val(form,'reason'),p_version:plan.version}),'Distribution plan marked ready.')}}><label className="field">Readiness reason<input name="reason" required minLength={5} maxLength={2000}/></label><button className="fl-button fl-button-primary" disabled={busy}>Mark ready</button></form>}
-    {plan.status==='ready'&&!recorded&&<DeliveryRecorder plan={plan} busy={busy} run={run}/>}
+    {plan.status==='ready'&&!recorded&&<DeliveryRecorder request={request} plan={plan} busy={busy} run={run}/>}
     {plan.status!=='cancelled'&&!recorded&&<form onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);void run(()=>call('cancel_assistance_distribution_plan',{p_id:plan.id,p_reason:val(form,'reason'),p_version:plan.version}),'Distribution plan cancelled.')}}><label className="field">Cancellation reason<input name="reason" required minLength={5} maxLength={2000}/></label><button className="fl-button fl-button-secondary" disabled={busy}>Cancel plan</button></form>}
   </article>;
 }
 
-function DeliveryRecorder({plan,busy,run}:{plan:DistributionPlan;busy:boolean;run:(task:()=>Promise<unknown>,message:string)=>Promise<unknown>}){
+function DeliveryRecorder({request,plan,busy,run}:{request:AssistanceRequest;plan:DistributionPlan;busy:boolean;run:(task:()=>Promise<unknown>,message:string)=>Promise<unknown>}){
   const today=new Date().toISOString().slice(0,10);
   const [delivered,setDelivered]=useState(today);
   const [preview,setPreview]=useState<DuplicatePreview|null>(null);
   const [checking,setChecking]=useState(false);
   const [checkError,setCheckError]=useState('');
   const [deliveryId,setDeliveryId]=useState(()=>crypto.randomUUID());
+  const [pending,setPending]=useState<{description:string;funding:string;evidence:string;next:string|null;override:string|null}|null>(null);
+  const formRef=useRef<HTMLFormElement|null>(null);
+  const amountLabel=request.kind==='cash'?`PKR ${money(request.requested_amount_pkr)}`:`${request.requested_quantity} ${request.requested_unit}`;
   async function check(){
     setChecking(true);setCheckError('');
     try{setPreview(await call('assistance_duplicate_support_preview',{p_plan:plan.id,p_delivered:delivered}) as DuplicatePreview)}catch(e){setPreview(null);setCheckError(friendlyError(e))}finally{setChecking(false)}
   }
+  async function confirmRecord(){
+    if(!pending)return;
+    const payload=pending;
+    setPending(null);
+    const result=await run(()=>call('record_assistance_distribution_delivery',{p_plan:plan.id,p_assistance:deliveryId,p_description:payload.description,p_delivered:delivered,p_funding:payload.funding,p_evidence:payload.evidence,p_next:payload.next,p_duplicate_override_reason:payload.override,p_plan_version:plan.version}),'Delivered assistance recorded in the authoritative ledger.');
+    if(result!==null){formRef.current?.reset();setDelivered(today);setPreview(null);setDeliveryId(crypto.randomUUID())}
+  }
   return <details className={styles.disclosure} open><summary>Record delivered assistance</summary>
-    <p>2.19.2 first checks the canonical beneficiary for same-category support. Protected cross-NGO details are not disclosed; a protected blocker requires FieldLance review.</p>
+    <p>First check the canonical beneficiary for same-category support within 30 days and same-need support within 30 days. Protected cross-NGO details are not disclosed; a protected blocker requires FieldLance review.</p>
+    <div className="notice" role="status">
+      <strong>Amount to be recorded: {amountLabel}</strong>
+      <p>{request.category} · {request.kind} · {request.program} · AR-{request.request_no} · DP-{plan.plan_no} · delivered on {delivered||'—'}. The amount/quantity is copied from the approved request and cannot be changed here; you will confirm it before anything is recorded.</p>
+    </div>
     {checkError&&<p className="notice error" role="alert">{checkError}</p>}
-    <form onSubmit={event=>{event.preventDefault();const formEl=event.currentTarget,form=new FormData(formEl);void run(()=>call('record_assistance_distribution_delivery',{p_plan:plan.id,p_assistance:deliveryId,p_description:val(form,'description'),p_delivered:delivered,p_funding:val(form,'funding'),p_evidence:val(form,'evidence'),p_next:val(form,'next')||null,p_duplicate_override_reason:val(form,'override')||null,p_plan_version:plan.version}),'Delivered assistance recorded in the authoritative ledger.').then(result=>{if(result!==null){formEl.reset();setDelivered(today);setPreview(null);setDeliveryId(crypto.randomUUID())}})}}>
+    <form ref={formRef} onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);setPending({description:val(form,'description'),funding:val(form,'funding'),evidence:val(form,'evidence'),next:val(form,'next')||null,override:val(form,'override')||null})}}>
       <fieldset disabled={busy||checking}>
         <div className="form-grid"><label className="field">Delivered on<input name="delivered" type="date" required max={today} value={delivered} onChange={e=>{setDelivered(e.target.value);setPreview(null)}}/></label><label className="field">Next eligible date (optional)<input name="next" type="date" min={delivered}/></label></div>
         <label className="field">Delivery description<textarea name="description" required minLength={3} maxLength={1000}/></label>
@@ -497,8 +521,8 @@ function DeliveryRecorder({plan,busy,run}:{plan:DistributionPlan;busy:boolean;ru
         <button type="button" className="fl-button fl-button-secondary" onClick={()=>void check()} disabled={!delivered||busy||checking}>{checking?'Checking…':'Check duplicate support'}</button>
         {preview&&<div className={preview.blocking_count?'notice error':'notice success'}>
           <strong>{preview.blocking_count?`${preview.blocking_count} blocking duplicate-support signal(s).`:'No blocking duplicate-support signal found.'}</strong>
-          <p>{preview.recent_count} recent same-category record(s) considered. {preview.protected_blocking_count?`${preview.protected_blocking_count} blocker(s) are protected outside your current project authority.`:''}</p>
-          {!!preview.visible_matches.length&&<details><summary>Visible assistance matches</summary>{preview.visible_matches.map(match=><p key={match.assistance_id}>{match.delivered_on} · {match.organization_name} · {match.project_title} · {match.program}{match.eligibility_overlap?` · next eligible ${match.next_eligible_on}`:''}{match.exact_same_day?' · same-day amount/quantity match':''}</p>)}</details>}
+          <p>{preview.recent_count} recent same-category or same-need record(s) within {preview.window_days??30} days considered. {preview.protected_blocking_count?`${preview.protected_blocking_count} blocker(s) are protected outside your current project authority.`:''}</p>
+          {!!preview.visible_matches.length&&<details><summary>Visible assistance matches</summary>{preview.visible_matches.map(match=><p key={match.assistance_id}>{match.delivered_on} · {match.kind==='cash'?`PKR ${money(match.amount_pkr)}`:`${match.quantity} ${match.unit}`} · {match.category} · {match.organization_name} · {match.project_title} · {match.program}{match.same_category_window?' · same category within 30 days':''}{match.same_need_window?' · same need within 30 days':''}{match.eligibility_overlap?` · next eligible ${match.next_eligible_on}`:''}{match.exact_same_day?' · same-day amount/quantity match':''}</p>)}</details>}
           {preview.poem_review_required&&<p>FieldLance duplicate-support review is required. Protected source details remain hidden here.</p>}
         </div>}
         {preview &&
@@ -509,8 +533,18 @@ function DeliveryRecorder({plan,busy,run}:{plan:DistributionPlan;busy:boolean;ru
               <textarea name="override" required minLength={10} maxLength={2000}/>
             </label>
           )}
-        <button className="fl-button fl-button-primary" disabled={busy||!preview||Boolean(preview.blocking_count&&!preview.can_override)}>Record delivered assistance</button>
+        <button className="fl-button fl-button-primary" disabled={busy||!preview||Boolean(preview.blocking_count&&!preview.can_override)}>Review and confirm {amountLabel}</button>
       </fieldset>
     </form>
+    <ConfirmDialog
+      open={pending!==null}
+      title="Confirm delivered assistance"
+      description={pending?`Record ${amountLabel} (${request.category} · ${request.program}) as delivered on ${delivered} under AR-${request.request_no} / DP-${plan.plan_no}? Funding: ${pending.funding}. Evidence: ${pending.evidence}.${pending.override?' A duplicate-support override reason will be recorded with this delivery.':''} This writes the authoritative assistance ledger and cannot be edited afterwards; an incorrect entry must be voided with a reason.`:undefined}
+      confirmLabel={`Confirm and record ${amountLabel}`}
+      cancelLabel="Go back"
+      busy={busy}
+      onCancel={()=>setPending(null)}
+      onConfirm={confirmRecord}
+    />
   </details>;
 }

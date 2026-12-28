@@ -484,6 +484,9 @@ created_by: string;
 created_at: string;
 updated_by: string;
 updated_at: string;
+need_override_reason: string | null;
+need_override_by: string | null;
+need_override_at: string | null;
 };
 Insert: {
 id: string;
@@ -517,6 +520,9 @@ created_by: string;
 created_at?: string;
 updated_by: string;
 updated_at?: string;
+need_override_reason?: string | null;
+need_override_by?: string | null;
+need_override_at?: string | null;
 };
 Update: {
 id?: string;
@@ -550,6 +556,9 @@ created_by?: string;
 created_at?: string;
 updated_by?: string;
 updated_at?: string;
+need_override_reason?: string | null;
+need_override_by?: string | null;
+need_override_at?: string | null;
 };
 Relationships: [];
 };
@@ -7322,6 +7331,7 @@ p_id: string | null;
 p_decision: string | null;
 p_note: string | null;
 p_version: number | null;
+p_need_override_reason?: string | null;
 }; Returns: undefined };
 review_attendance_session: { Args: {
 p_session: string | null;
