@@ -7,11 +7,12 @@
 // grandfathered as scan_status='legacy_unscanned' and labelled as such --
 // never silently presented as scanned.
 //
-// REAL-ID INTAKE STAYS OFF. The optional 'identity' document kind remains
-// exactly as before (optional supporting evidence); nothing here enables
-// real identity-document intake, requires it, or verifies identity from
-// it. Enabling intake needs WP-3..WP-6 verification plus the owner's
-// explicit D-245-5 yes, and flipping this flag in its own change.
+// REAL-ID INTAKE STAYS OFF, server-enforced since migration 00910
+// (app_private flag real_id_intake=false): the server refuses identity
+// document upload, identity submission and identity review while off,
+// matching this flag. Enabling intake needs the owner's explicit
+// D-245-5 yes, flipping the server flag by deliberate migration/config
+// with a recorded reason, and flipping this flag in the same change.
 export const REAL_ID_INTAKE_ENABLED = false;
 
 export type ScanStatus =

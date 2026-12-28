@@ -84,7 +84,8 @@ try{
   const projectB=await call('create_survey_project',[orgB,'Private Foreign Project',template,district,50,dates.start,dates.finish,'Scheduling safety fixture B','s37','Scheduling consent fixture B.']);
   await db.exec('RESET ROLE');
   await db.query("update public.volunteer_profiles set status='verified',geography_id=$1,details=jsonb_build_object('full_name','Scheduling Worker','availability','Full-time') where user_id=$2",[district,ids.worker]);
-  await db.query('insert into public.profile_shares(user_id,organization_id) values($1,$2)',[ids.worker,orgA]);
+  const seedOpp=(await rows(`insert into public.work_opportunities(organization_id,title,description,geography_id,start_date,end_date,reply_by,payment_type,created_by) values($1,'Scheduling fixture','Fixture',$2,current_date,current_date+30,now()+interval '7 days','unpaid',$3) returning id`,[orgA,district,ids.ngo]))[0].id;
+  await db.query(`insert into public.work_invitations(opportunity_id,organization_id,user_id,volunteer_name,status,created_by) values($1,$2,$3,'Scheduling Worker','pending',$4)`,[seedOpp,orgA,ids.worker,ids.ngo]);
   await db.query("insert into public.volunteer_shortlists(organization_id,user_id,status,note,updated_by) values($1,$2,'selected','Scheduling fixture',$3)",[orgA,ids.worker,ids.ngo]);
 
   await ok('unconfigured structured availability returns a warning without exposing private commitments',async()=>{

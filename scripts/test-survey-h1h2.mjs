@@ -21,8 +21,8 @@ try {
   await call('set_membership',[other,ids.otherngo,'ngo_admin','active']);
   const geo = await call('save_geography',[null,null,'province','Test Province','H12','Synthetic fixture',true]);
   await root(); await db.query("update public.volunteer_profiles set status='verified' where user_id in ($1,$2)",[ids.a,ids.b]);
-  await as('a'); await call('set_profile_sharing',[org,true]);
-  await as('b'); await call('set_profile_sharing',[org,true]);
+  await as('a'); /* 00910: permanent sharing retired; relationship via application/assignment */
+  await as('b'); /* 00910: permanent sharing retired; relationship via application/assignment */
   await as('manager');
   const q=(id,type,extra={})=>({id,label:id,type,required:false,...extra});
   await call('publish_survey_template',['H1H2 capture',[q('photo','photo'),q('document','document'),q('note','text')]]);

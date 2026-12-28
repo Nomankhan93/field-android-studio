@@ -631,7 +631,7 @@ try {
 
   await ok('accepted assignment collection scope obeys current verification policy', async () => {
     await as('local');
-    await call('set_profile_sharing', [org, true]);
+    /* 00910: permanent sharing retired; relationship via application/assignment */
     await as('ngo');
     await deny(() => acceptCollectionFixture(db, project, ids.local), /verification/i);
     await deny(() => call('set_survey_assignment', [project, ids.local, true]), /Worker acceptance required/i);

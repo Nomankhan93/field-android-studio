@@ -20,7 +20,8 @@ export async function paidFixture(db) {
   await as(null);
   for(const name of ['worker','second','third']) {
     await db.query("update public.volunteer_profiles set status='verified',geography_id=$1,details=jsonb_build_object('full_name',$3::text,'availability','Full-time','skills','Survey','languages','Urdu') where user_id=$2",[district,ids[name],name]);
-    await db.query('insert into public.profile_shares(user_id,organization_id) values($1,$2)',[ids[name],org]);
+    const seedOpp=(await rows(`insert into public.work_opportunities(organization_id,title,description,geography_id,start_date,end_date,reply_by,payment_type,created_by) values($1,'C-r2 fixture','Fixture',$2,current_date,current_date+30,now()+interval '7 days','unpaid',$3) returning id`,[org,district,ids.ngo]))[0].id;
+    await db.query(`insert into public.work_invitations(opportunity_id,organization_id,user_id,volunteer_name,status,created_by) values($1,$2,$3,$4,'pending',$5)`,[seedOpp,org,ids[name],name,ids.ngo]);
     await db.query("insert into public.volunteer_shortlists(organization_id,user_id,status,note,updated_by) values($1,$2,'selected','C-r2 fixture',$3)",[org,ids[name],ids.ngo]);
   }
   let sequence=0;

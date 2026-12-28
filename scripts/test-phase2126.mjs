@@ -72,7 +72,7 @@ try {
   );
 
   await as('vol');
-  await call('set_profile_sharing', [org, true]);
+  /* 00910: permanent sharing retired; relationship via application/assignment */
 
   await as('manager');
   const template = await call('publish_survey_template', [
@@ -169,7 +169,7 @@ try {
     // Legacy permanent sharing is no longer the access gate.
     // The active project assignment itself provides scoped NGO access.
     await as('vol');
-    await call('set_profile_sharing', [org, false]);
+    /* 00910: permanent sharing retired; relationship via application/assignment */
 
     await as('ngo');
     shared = await call('work_experience_history', [ids.vol, 0]);

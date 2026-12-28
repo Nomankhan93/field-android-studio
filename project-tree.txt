@@ -177,6 +177,7 @@
 ./docs/RESERVATION-CONCURRENCY-PROTOCOL-2.43.1-B.md
 ./docs/SECURITY-ADVISOR-2.41.10.md
 ./docs/SETUP-WSL.md
+./docs/SHARING-REALID-GATE-00910.md
 ./docs/SQL-AUDIT-2.41.7.md
 ./docs/STABILIZATION-2.19.0.md
 ./docs/STABILIZATION-2.3.1.md
@@ -709,6 +710,7 @@
 ./scripts/test-security-advisor24110.mjs
 ./scripts/test-security-baseline245.mjs
 ./scripts/test-session-revocation245.mjs
+./scripts/test-sharing-realid-gate-00910.mjs
 ./scripts/test-sidebar-minimal-fix.mjs
 ./scripts/test-sidebar-profile-grouping.mjs
 ./scripts/test-sql-authorization.mjs
@@ -1099,6 +1101,7 @@
 ./supabase/migrations/20261013000880_consent_ledger_hardening_org_doc_delete.sql
 ./supabase/migrations/20261013000890_pre_gate_grants_rls_hot_fk_indexes.sql
 ./supabase/migrations/20261013000900_profile_privacy_projection.sql
+./supabase/migrations/20261013000910_sharing_retirement_real_id_server_gate.sql
 ./supabase/snippets
 ./supabase/snippets/.gitkeep
 ./tsconfig.json

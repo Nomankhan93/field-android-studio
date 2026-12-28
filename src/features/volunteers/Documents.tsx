@@ -186,7 +186,7 @@ export function Documents({
         releases them with a recorded reason; quarantined files cannot be
         downloaded or reviewed.
         {!REAL_ID_INTAKE_ENABLED &&
-          " Real identity-document intake is OFF: the identity type is optional supporting evidence only and is never required."}
+          " Real identity-document intake is OFF on the server (migration 00910): identity documents are not accepted and are never required."}
       </p>
       {error && (
         <div className="notice error" role="alert">
@@ -203,7 +203,10 @@ export function Documents({
           <label className="field">
             Document type
             <select name="kind">
-              {["cv", "education", "training", "reference", "identity"].map(
+              {(REAL_ID_INTAKE_ENABLED
+                ? ["cv", "education", "training", "reference", "identity"]
+                : ["cv", "education", "training", "reference"]
+              ).map(
                 (k) => (
                   <option key={k}>{k}</option>
                 ),

@@ -10,7 +10,7 @@
 // Checks are read-only: no inserts, updates, deletes, or RPCs that
 // mutate state. `retention_preview` is a dry-run preview; the
 // certificate check uses a bogus code (counts as one abuse-limit miss).
-// Scope: existence + anon-refusal probes only, through migration 00900.
+// Scope: existence + anon-refusal probes only, through migration 00910.
 // A 200 [] / 401 / 403 proves the object exists in the schema cache; it
 // does NOT prove RLS policy correctness, grants, or migration history —
 // those need dashboard/SQL evidence. Do not use PASS here as exit-gate

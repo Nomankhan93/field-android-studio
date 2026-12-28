@@ -74,6 +74,14 @@ try {
   const releasedDoc = await doc(ids.worker, 'ready', 'manual_release');
   const quarantinedDoc = await doc(ids.worker, 'quarantined', 'pending');
   const releasedDoc2 = await doc(ids.worker2, 'ready', 'pass');
+  // 00910: intake is server-OFF by default (negative gate covered by
+  // test-sharing-realid-gate-00910). This lifecycle suite enables the
+  // flag in its synthetic DB only, with a recorded reason, to exercise
+  // the machinery that must work when the owner enables intake.
+  await db.query(`update app_private.platform_intake_flags
+    set enabled=true,updated_by=$1,
+        change_reason='Synthetic identity lifecycle test DB only'
+    where flag='real_id_intake'`, [ids.admin]);
 
   let record;
   await ok('quarantine interplay: unreleased doc cannot submit/verify identity', async () => {

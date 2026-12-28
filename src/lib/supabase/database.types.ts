@@ -6777,12 +6777,12 @@ p_id: string | null;
 geography_boundary_catalog: { Args: {
 p_geography?: string | null;
 }; Returns: Json };
+get_shared_beneficiary_summary: { Args: {
+p_grant: string | null;
+}; Returns: Json };
 get_volunteer_profile: { Args: {
 p_user: string | null;
 p_org?: string | null;
-}; Returns: Json };
-get_shared_beneficiary_summary: { Args: {
-p_grant: string | null;
 }; Returns: Json };
 grant_exact_gps_capability: { Args: {
 p_organization: string | null;
