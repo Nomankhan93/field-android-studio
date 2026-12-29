@@ -19,12 +19,14 @@ const indexedDBMock={open(){const req={};setTimeout(()=>{req.result=database;req
 const local=new Map();const windowMock={indexedDB:indexedDBMock,crypto:cryptoMock,localStorage:{getItem:k=>local.get(k)||null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},dispatchEvent(){}};
 let owner='owner',online=true,rpcCalls=[],rpcError=null;
 const client={auth:{getSession:async()=>({data:{session:{user:{id:owner}}},error:null}),getUser:async()=>({data:{user:{id:owner}},error:null})},rpc(_name,args){rpcCalls.push(structuredClone(args));const result=Promise.resolve({data:'response',error:rpcError});result.abortSignal=()=>result;return result;}};
-const navigatorMock={get onLine(){return online}};
+const navigatorMock={get onLine(){return online},storage:{persist:async()=>true,persisted:async()=>true}};
 const source=readFileSync(new URL('../src/features/surveys/offlineSurveyStore.ts',import.meta.url),'utf8').replace('import { db } from "../../lib/supabase/client";','const db=client;');
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const ownerJs=ts.transpileModule(readFileSync(new URL('../src/features/surveys/fieldOwner.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const fieldOwner=(()=>{const out={};new Function('exports','window',ownerJs)(out,windowMock);return out;})();
-function module(){const out={};new Function('exports','require','window','indexedDB','crypto','client','navigator',js)(out,(name)=>{if(name==='./fieldAttachments')return {prepareSurveyAttachments:async()=>{throw Error('Upload invoked outside storage-only harness')}};if(name==='./fieldOwner')return fieldOwner;if(name==='../../lib/observability')return {friendlyError:(e)=>e?.message||String(e)};throw Error('unexpected import: '+name)},windowMock,indexedDBMock,cryptoMock,client,navigatorMock);return out;}
+const policyJs=ts.transpileModule(readFileSync(new URL('../src/features/surveys/queuePolicy.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const queuePolicy=(()=>{const out={};new Function('exports',policyJs)(out);return out;})();
+function module(){const out={};new Function('exports','require','window','indexedDB','crypto','client','navigator',js)(out,(name)=>{if(name==='./fieldAttachments')return {prepareSurveyAttachments:async()=>{throw Error('Upload invoked outside storage-only harness')}};if(name==='./fieldOwner')return fieldOwner;if(name==='./queuePolicy')return queuePolicy;if(name==='../../lib/observability')return {friendlyError:(e)=>e?.message||String(e)};throw Error('unexpected import: '+name)},windowMock,indexedDBMock,cryptoMock,client,navigatorMock);return out;}
 const a=module();
 await a.putFieldRecords('owner',[{kind:'attachment',key:'file',value:{filename:'private-child.jpg'}},{kind:'attachment-bytes',key:'file',value:'private file bytes'}]);
 assert.equal(await a.getFieldRecord('owner','attachment-bytes','file'),'private file bytes');

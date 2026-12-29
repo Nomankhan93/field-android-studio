@@ -5,6 +5,7 @@ const store = await readFile(new URL("../src/features/surveys/offlineSurveyStore
 const save = await readFile(new URL("../src/features/surveys/useSurveySave.ts", import.meta.url), "utf8");
 const form = await readFile(new URL("../src/features/surveys/SurveyForm.tsx", import.meta.url), "utf8");
 const shell = await readFile(new URL("../src/app/AppShell.tsx", import.meta.url), "utf8");
+const queuePolicy = await readFile(new URL("../src/features/surveys/queuePolicy.ts", import.meta.url), "utf8");
 const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
 function ok(name, fn) {
@@ -41,7 +42,8 @@ ok("stable request id is persisted and reused", () => {
 ok("server conflicts are held for human attention, not silently overwritten", () => {
   assert.match(store, /needs_attention/);
   assert.match(store, /definitiveSurveySaveError/);
-  assert.match(store, /40001\|40P01/);
+  // Permanent-code classification moved to queuePolicy (dead-letter package); behavior unchanged.
+  assert.match(queuePolicy, /40001\|40P01/);
 });
 ok("form restores and autosaves encrypted device drafts", () => {
   assert.match(form, /loadSurveyDeviceDraft/);
