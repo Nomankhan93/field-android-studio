@@ -1184,7 +1184,8 @@ export function Workspace({ session, openField }: { session: Session; openField:
               ) : (
                 <WorkflowOverview staff={false} personal={false} profileStatus={my?.status === "verified" ? "Active" : human(my?.status || "draft")} unread={unreadNotifications} allowed={nav.map(([name])=>name)} onNavigate={change} onField={openField}/>
               )}
-              <section className="panel">
+              {/* Staff dashboard owns its audit card (metadata-only, capability-gated). */}
+              {!poem && <section className="panel">
                 <div className="panel-title">
                   <h2>Recent activity</h2>
                   {authorizedPages.includes("Activity") && <button className="link" onClick={() => change("Activity")}>
@@ -1192,7 +1193,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
                   </button>}
                 </div>
                 <EventList events={events.slice(0, 4)} />
-              </section>
+              </section>}
             </>
           )}
           {page === "My profile" && my && (

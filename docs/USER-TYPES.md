@@ -148,6 +148,38 @@ a project workspace; project tabs follow the caller's relationship
 in-screen actions a role cannot use are hidden. No capability was widened
 and no migration was added; RLS/RPC authority is unchanged.
 
+## Step 2 role dashboards (2026-12-29, owner-approved)
+
+Each workspace home is now a role dashboard; switching workspace changes the
+dashboard. Section visibility is derived in
+`src/features/dashboards/roleDashboardModel.ts` (presentation only; RLS/RPC
+authority unchanged, no migration, no capability widened):
+
+- **FieldWorker (personal)** — assignments/offers, pending invitations,
+  attendance today + last 30 days, payables/wallet summary (mock-verified
+  wallets stated as quarantined; recorded entitlements are not a live
+  balance), profile completeness, offline sync/device queue, certificates.
+- **Organization Head (organization)** — projects, team & focal persons,
+  approvals pending (applications, survey review, invitations, identity
+  changes), finance summary (payable/journal accounting, not wallet
+  balances), operating areas, compliance document status.
+- **Focal persons (project)** — project tasks, survey progress, delegated
+  cases in their area (server redaction tiers), team roster breakdown.
+  **No finance section for `area_focal_person` or `project_manager`**, even
+  if a finance flag is passed; project finance remains organization-admin /
+  platform-finance only.
+- **FieldLance Staff (staff)** — one review queue per capability held
+  (Field Worker / organization / survey / finance); a specialist sees only
+  their own queue. Platform health and a metadata-only recent-audit card
+  (action + time, never event detail) are admin / super-admin / auditor
+  only; the auditor gets no review queue.
+
+Metrics are exact counts (`count: 'exact'` head queries) or existing server
+aggregates (`operational_report`, `attendance_workspace`,
+`my_delegated_case_queue`, `my_withdrawal_summary`), each labelled with its
+scope; capped previews are labelled as such. Coverage is pinned by
+`scripts/test-role-dashboards-step2.mjs`.
+
 ## UI labels
 
 Every known role has a human label in `publicRoleLabels`

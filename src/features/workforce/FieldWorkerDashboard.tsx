@@ -3,6 +3,7 @@ import {countReadyForOffer} from './recruitmentState';
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowRight,
+  Award,
   BadgeCheck,
   BellRing,
   BriefcaseBusiness,
@@ -23,6 +24,7 @@ import { db, rpc } from "../../lib/supabase/client";
 import type { Database } from "../../lib/supabase/database.types";
 import { Badge, human } from "../../shared/ui/FormFields";
 import { Alert, MetricCard, StatusBadge, type SemanticTone } from "../../components/ui/FieldLanceUI";
+import { dashboardScopeLabel, dashboardSections, hasDashboardSection } from "../dashboards/roleDashboardModel";
 import styles from "./FieldWorkerDashboard.module.css";
 
 type Tables = Database["public"]["Tables"];
@@ -38,8 +40,28 @@ type WithdrawalSummary = {
   pending_withdrawals: string;
   available: string;
   verified_wallets: number;
+  payable_wallets?: number;
+  quarantined_wallets?: number;
   pin_configured: boolean;
   provider_mode: string;
+};
+
+type AttendanceSummary = {
+  today: number;
+  total30: number;
+  open: number;
+  submitted: number;
+  approved: number;
+  correctionRequired: number;
+};
+
+type SyncSummary = {
+  online: boolean;
+  pending: number;
+  attention: number;
+  drafts: number;
+  attendance: number;
+  attachments: number;
 };
 
 type WorkHistoryRow = {
@@ -128,9 +150,14 @@ export function FieldWorkerDashboard({ userId, profile, unread, onNavigate, onFi
   const [summary, setSummary] = useState<WithdrawalSummary | null>(null);
   const [history, setHistory] = useState<WorkHistoryRow[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [invitationsPending, setInvitationsPending] = useState<number | null>(null);
+  const [attendance, setAttendance] = useState<AttendanceSummary | null>(null);
+  const [certificates, setCertificates] = useState<{ active: number; total: number } | null>(null);
+  const [sync, setSync] = useState<SyncSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const sections = dashboardSections({ kind: "personal" });
 
   useEffect(() => {
     let live = true;
@@ -181,6 +208,59 @@ export function FieldWorkerDashboard({ userId, profile, unread, onNavigate, onFi
     const fetchSummary = async () => rpc("my_withdrawal_summary", { p_currency: "PKR" }) as Promise<unknown>;
     const fetchHistory = async () => rpc("work_experience_history", { p_user: userId, p_page: 0 }) as Promise<unknown>;
 
+    // Step 2 sections: exact counts / existing server aggregates only.
+    const fetchInvitations = async () => {
+      const result = await db!.from("work_invitations").select("id", { count: "exact", head: true })
+        .eq("user_id", userId).eq("status", "pending");
+      if (result.error) throw result.error;
+      return result.count || 0;
+    };
+    const fetchAttendance = async (): Promise<AttendanceSummary> => {
+      const day = (offset: number) => {
+        const date = new Date(Date.now() - offset * 86400000);
+        const pad = (value: number) => String(value).padStart(2, "0");
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+      };
+      const call = rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<unknown>;
+      const [todayResult, monthResult] = await Promise.all([
+        call("attendance_workspace", { p_project: null, p_from: day(0), p_to: day(0), p_status: null, p_page: 0 }),
+        call("attendance_workspace", { p_project: null, p_from: day(29), p_to: day(0), p_status: null, p_page: 0 }),
+      ]) as [{ count: number }, { count: number; summary: Record<string, number> }];
+      const summary30 = monthResult.summary || {};
+      return {
+        today: Number(todayResult.count || 0),
+        total30: Number(monthResult.count || 0),
+        open: Number(summary30.open || 0),
+        submitted: Number(summary30.submitted || 0),
+        approved: Number(summary30.approved || 0),
+        correctionRequired: Number(summary30.correction_required || 0),
+      };
+    };
+    const fetchCertificates = async () => {
+      const [active, total] = await Promise.all([
+        db!.from("field_worker_certificates").select("id", { count: "exact", head: true }).eq("worker_id", userId).eq("status", "active"),
+        db!.from("field_worker_certificates").select("id", { count: "exact", head: true }).eq("worker_id", userId),
+      ]);
+      if (active.error) throw active.error;
+      if (total.error) throw total.error;
+      return { active: active.count || 0, total: total.count || 0 };
+    };
+    const fetchSync = async (): Promise<SyncSummary> => {
+      const [{ surveyQueueSummary }, { deviceInventory }] = await Promise.all([
+        import("../surveys/offlineSurveyStore"),
+        import("../surveys/fieldDeviceLifecycle"),
+      ]);
+      const [queue, inventory] = await Promise.all([surveyQueueSummary(userId), deviceInventory(userId)]);
+      return {
+        online: navigator.onLine,
+        pending: queue.pending,
+        attention: queue.attention,
+        drafts: inventory.unsynced.drafts,
+        attendance: inventory.unsynced.attendance,
+        attachments: inventory.unsynced.attachments,
+      };
+    };
+
     void Promise.allSettled([
       fetchApplications(),
       fetchAssignments(),
@@ -188,11 +268,15 @@ export function FieldWorkerDashboard({ userId, profile, unread, onNavigate, onFi
       fetchSummary(),
       fetchHistory(),
       fetchCounts(),
+      fetchInvitations(),
+      fetchAttendance(),
+      fetchCertificates(),
+      fetchSync(),
     ]).then((results) => {
       if (!live) return;
       const issues: string[] = [];
 
-      const [applicationResult, assignmentResult, opportunityResult, summaryResult, historyResult,countResult] = results;
+      const [applicationResult, assignmentResult, opportunityResult, summaryResult, historyResult,countResult,invitationResult,attendanceResult,certificateResult,syncResult] = results;
       if (applicationResult.status === "fulfilled") setApplications(applicationResult.value as Application[]);
       else issues.push("applications");
 
@@ -214,6 +298,14 @@ export function FieldWorkerDashboard({ userId, profile, unread, onNavigate, onFi
       } else issues.push("verified work history");
 
       if(countResult.status==="fulfilled"&&assignmentResult.status==="fulfilled")setCounts(countResult.value);else issues.push("work totals");
+      if (invitationResult.status === "fulfilled") setInvitationsPending(invitationResult.value);
+      else { setInvitationsPending(null); issues.push("invitations"); }
+      if (attendanceResult.status === "fulfilled") setAttendance(attendanceResult.value);
+      else { setAttendance(null); issues.push("attendance"); }
+      if (certificateResult.status === "fulfilled") setCertificates(certificateResult.value);
+      else { setCertificates(null); issues.push("certificates"); }
+      if (syncResult.status === "fulfilled") setSync(syncResult.value);
+      else { setSync(null); issues.push("offline sync status"); }
       if (issues.length) setError(`Some dashboard data could not be refreshed: ${issues.join(", ")}. Open the related workspace for full details.`);
       setLoading(false);
     });
@@ -412,6 +504,11 @@ export function FieldWorkerDashboard({ userId, profile, unread, onNavigate, onFi
             <div><small>Paid</small><strong>{summary ? moneyLabel(summary.paid) : "—"}</strong></div>
             <div><small>Pending withdrawal</small><strong>{summary ? moneyLabel(summary.pending_withdrawals) : "—"}</strong></div>
           </div>
+          <p>{summary
+            ? (summary.payable_wallets ?? 0) > 0
+              ? `${summary.payable_wallets} production-verified payout wallet${summary.payable_wallets === 1 ? "" : "s"} can receive withdrawals.`
+              : "Wallet payout is not live yet: mock-verified wallets are quarantined and cannot move real money. Earnings above are recorded entitlements, not a live wallet balance."
+            : "Earnings data unavailable — open Earnings detail for the recorded totals."}</p>
           <div className="field-worker-card-actions">
             <button className="secondary" onClick={() => onNavigate("Workforce payables")}>Earnings detail</button>
             <button className="primary" onClick={() => onNavigate("E-Wallets & withdrawals")}>Wallet & withdrawal</button>
@@ -437,6 +534,59 @@ export function FieldWorkerDashboard({ userId, profile, unread, onNavigate, onFi
           </div>
           <button className="link" onClick={() => onNavigate("Work experience")}>Open verified work history <ArrowRight size={13} /></button>
         </section>
+
+        {hasDashboardSection(sections, "attendance") && (
+        <section className="field-worker-card" aria-labelledby="fw-dashboard-attendance">
+          <div className="field-worker-card-heading">
+            <div><span className="eyebrow">ATTENDANCE & INVITATIONS</span><h3 id="fw-dashboard-attendance">Today and the last 30 days</h3></div>
+            <Clock3 size={20} />
+          </div>
+          <p>{dashboardScopeLabel("personal")} · exact server totals, not a preview.</p>
+          {attendance ? (
+            <div className="field-worker-money-grid">
+              <div><small>Workdays today</small><strong>{attendance.today}</strong></div>
+              <div><small>Workdays (30 days)</small><strong>{attendance.total30}</strong></div>
+              <div><small>Open / submitted</small><strong>{attendance.open} / {attendance.submitted}</strong></div>
+              <div><small>Approved (30 days)</small><strong>{attendance.approved}</strong></div>
+              <div><small>Correction required</small><strong>{attendance.correctionRequired}</strong></div>
+              <div><small>Pending invitations</small><strong>{invitationsPending ?? "—"}</strong></div>
+            </div>
+          ) : (
+            <div className="field-worker-empty compact"><Clock3 size={20} /><p>{loading ? "Loading attendance totals…" : "Attendance totals unavailable. Open Attendance for your workday history."}</p></div>
+          )}
+          <div className="field-worker-card-actions">
+            <button className="secondary" onClick={() => onNavigate("Invitations")}>Direct invitations{invitationsPending ? ` (${invitationsPending} pending)` : ""}</button>
+            <button className="secondary" onClick={() => onNavigate("My Timesheets")}>Timesheets</button>
+            <button className="primary" onClick={() => onNavigate("My Attendance")}>Open attendance</button>
+          </div>
+        </section>
+        )}
+
+        {hasDashboardSection(sections, "certificates") && (
+        <section className="field-worker-card" aria-labelledby="fw-dashboard-certificates">
+          <div className="field-worker-card-heading">
+            <div><span className="eyebrow">CERTIFICATES & OFFLINE SYNC</span><h3 id="fw-dashboard-certificates">Credentials and device queue</h3></div>
+            <Award size={20} />
+          </div>
+          <div className="field-worker-money-grid">
+            <div><small>Active certificates</small><strong>{certificates ? certificates.active : "—"}</strong></div>
+            <div><small>Certificates issued</small><strong>{certificates ? certificates.total : "—"}</strong></div>
+            <div><small>Queued surveys</small><strong>{sync ? sync.pending : "—"}</strong></div>
+            <div><small>Need attention</small><strong>{sync ? sync.attention : "—"}</strong></div>
+            <div><small>Unsynced on device</small><strong>{sync ? sync.drafts + sync.attendance + sync.attachments : "—"}</strong></div>
+            <div><small>Connection</small><strong>{sync ? (sync.online ? "Online" : "Offline") : "—"}</strong></div>
+          </div>
+          <p>{sync
+            ? sync.pending + sync.attention + sync.drafts + sync.attendance + sync.attachments === 0
+              ? "Nothing is waiting to sync on this device."
+              : "Unsynced copies stay encrypted on this device until they sync; open Offline field to review them."
+            : loading ? "Checking device queue…" : "Device queue status unavailable on this device."}</p>
+          <div className="field-worker-card-actions">
+            <button className="secondary" onClick={() => onNavigate("Reputation & Certificates")}>Certificates</button>
+            <button className="primary" onClick={onField}>Open offline field</button>
+          </div>
+        </section>
+        )}
 
         <section className="field-worker-card field-worker-attention">
           <div className="field-worker-card-heading">

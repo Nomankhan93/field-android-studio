@@ -17,7 +17,8 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { db } from "../../lib/supabase/client";
+import { db, rpc } from "../../lib/supabase/client";
+import { dashboardScopeLabel, dashboardSections, hasDashboardSection } from "../dashboards/roleDashboardModel";
 import type { Database } from "../../lib/supabase/database.types";
 import { Badge, human } from "../../shared/ui/FormFields";
 import { Alert, MetricCard, StatusBadge, type SemanticTone } from "../../components/ui/FieldLanceUI";
@@ -61,7 +62,21 @@ function CompactState({ value }: { value: string }) {
   return <StatusBadge className="organization-state" tone={tone}>{human(value)}</StatusBadge>;
 }
 
+type OrgExtras = {
+  activeMembers: number;
+  organizationAdmins: number;
+  areaFocalPersons: number;
+  projectManagers: number;
+  focalScopeCapped: boolean;
+  pendingInvitations: number;
+  pendingIdentityChanges: number;
+  compliance: { total: number; accepted: number; pendingReview: number; quarantined: number; expired: number };
+  financeMoney: { currency: string; state: string; amount: string }[];
+};
+
 export function OrganizationDashboard({ organization, unread, onNavigate, onReport }: OrganizationDashboardProps) {
+  const [extras, setExtras] = useState<OrgExtras | null>(null);
+  const sections = dashboardSections({ kind: "organization" });
   const [readyForOffer,setReadyForOffer]=useState<number|null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
@@ -92,9 +107,52 @@ export function OrganizationDashboard({ organization, unread, onNavigate, onRepo
         db!.from("work_applications").select("*").eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(8),
         db!.from("work_assignments").select("*").eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(8),
         db!.from("beneficiary_cases").select("id,case_no,organization_id,project_id,person_id,geography_id,title,priority,status,follow_up_on,version,created_at,updated_at").eq("organization_id", organization.id).order("updated_at", { ascending: false }).limit(8),
-        db!.from("organization_programs").select("name").eq("organization_id", organization.id),
-        db!.from("organization_areas").select("geography_id").eq("organization_id", organization.id),
+        db!.from("organization_programs").select("name", { count: "exact", head: true }).eq("organization_id", organization.id),
+        db!.from("organization_areas").select("geography_id", { count: "exact", head: true }).eq("organization_id", organization.id),
         countReadyForOffer({organization:organization.id}),
+        // Step 2 sections: exact counts / existing server aggregates only.
+        (async (): Promise<OrgExtras> => {
+          const today = new Date().toISOString().slice(0, 10);
+          const count = async (query: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
+            const result = await query;
+            if (result.error) throw result.error;
+            return result.count || 0;
+          };
+          const team = await rpc("organization_team", { p_org: organization.id }) as unknown as { role: string; status: string }[];
+          const projectIds = await db!.from("survey_projects").select("id").eq("organization_id", organization.id).limit(1000);
+          if (projectIds.error) throw projectIds.error;
+          const ids = (projectIds.data || []).map((row) => row.id);
+          const staffCount = (role: string) => ids.length
+            ? count(db!.from("project_staff_assignments").select("id", { count: "exact", head: true }).in("project_id", ids).eq("role", role).eq("status", "active"))
+            : Promise.resolve(0);
+          const docCount = () => db!.from("organization_compliance_documents")
+            .select("id", { count: "exact", head: true }).eq("organization_id", organization.id);
+          const [areaFocalPersons, projectManagers, pendingInvitations, pendingIdentityChanges,
+            docTotal, docAccepted, docPending, docQuarantined, docExpired, financeReport] = await Promise.all([
+            staffCount("area_focal_person"),
+            staffCount("project_manager"),
+            count(db!.from("organization_invitations").select("id", { count: "exact", head: true }).eq("organization_id", organization.id).eq("status", "pending")),
+            count(db!.from("organization_identity_change_requests").select("id", { count: "exact", head: true }).eq("organization_id", organization.id).eq("status", "pending")),
+            count(docCount().neq("state", "deleted")),
+            count(docCount().eq("state", "ready").eq("review_status", "accepted")),
+            count(docCount().eq("state", "ready").eq("review_status", "pending")),
+            count(docCount().eq("state", "quarantined")),
+            count(docCount().eq("state", "ready").lt("expires_on", today)),
+            rpc("operational_report", { p_org: organization.id, p_kind: "finance" }) as Promise<unknown>,
+          ]);
+          const members = Array.isArray(team) ? team : [];
+          return {
+            activeMembers: members.filter((m) => m.status === "active").length,
+            organizationAdmins: members.filter((m) => m.status === "active" && m.role === "ngo_admin").length,
+            areaFocalPersons,
+            projectManagers,
+            focalScopeCapped: ids.length >= 1000,
+            pendingInvitations,
+            pendingIdentityChanges,
+            compliance: { total: docTotal, accepted: docAccepted, pendingReview: docPending, quarantined: docQuarantined, expired: docExpired },
+            financeMoney: ((financeReport as { money?: OrgExtras["financeMoney"] })?.money || []).slice(0, 4),
+          };
+        })(),
       ]);
       if (!live) return;
 
@@ -112,17 +170,22 @@ export function OrganizationDashboard({ organization, unread, onNavigate, onRepo
       const nextApplications = readRows<Application>(results[2] as never, "applications");
       const nextAssignments = readRows<Assignment>(results[3] as never, "assignments");
       const nextCases = readRows<CaseRow>(results[4] as never, "cases");
-      const programs = readRows<{ name: string }>(results[5] as never, "programs");
-      const areas = readRows<{ geography_id: string }>(results[6] as never, "operating areas");
-
+      const exactCount = (result: PromiseSettledResult<unknown>, label: string): number => {
+        const value = result.status === "fulfilled" ? result.value as { count: number | null; error: unknown } : null;
+        if (!value || value.error) { issues.push(label); return 0; }
+        return value.count || 0;
+      };
       const ready=results[7];if(ready.status==="fulfilled")setReadyForOffer(ready.value as number);else issues.push("offer readiness");
+      const extrasResult = results[8];
+      if (extrasResult.status === "fulfilled") setExtras(extrasResult.value as OrgExtras);
+      else { setExtras(null); issues.push("team, approvals, compliance and finance totals"); }
       setProjects(nextProjects);
       setOpportunities(nextOpportunities);
       setApplications(nextApplications);
       setAssignments(nextAssignments);
       setCases(nextCases);
-      setProgramCount(programs.length);
-      setAreaCount(areas.length);
+      setProgramCount(exactCount(results[5], "programs"));
+      setAreaCount(exactCount(results[6], "operating areas"));
 
       const projectIds = nextProjects.map((item) => item.id);
       const assignmentIds = nextAssignments.map((item) => item.id);
@@ -313,6 +376,67 @@ export function OrganizationDashboard({ organization, unread, onNavigate, onRepo
           </div>
           <div className="organization-card-actions"><button className="secondary" onClick={() => onNavigate("Workforce payables")}>Open payables</button><button className="secondary" onClick={() => onNavigate("Project funding")}>Project finance</button></div>
         </section>
+
+        {hasDashboardSection(sections, "team-focal") && (
+        <section className="organization-card" aria-labelledby="org-dashboard-team">
+          <div className="organization-card-heading"><div><span className="eyebrow">TEAM & FOCAL PERSONS</span><h3 id="org-dashboard-team">Who delivers for this organization</h3></div><Users size={20} /></div>
+          <p>{dashboardScopeLabel("organization", organization.name)} · exact totals{extras?.focalScopeCapped ? " (focal counts cover the first 1,000 projects)" : ""}.</p>
+          {extras ? (
+            <div className="organization-fact-grid">
+              <div><small>Active members</small><strong>{extras.activeMembers}</strong><span>{extras.organizationAdmins} Organization Admin{extras.organizationAdmins === 1 ? "" : "s"}</span></div>
+              <div><small>Area focal persons</small><strong>{extras.areaFocalPersons}</strong><span>Active area assignments</span></div>
+              <div><small>Project managers</small><strong>{extras.projectManagers}</strong><span>Active project assignments</span></div>
+              <div><small>Operating areas</small><strong>{areaCount}</strong><span>{programCount} program{programCount === 1 ? "" : "s"} recorded</span></div>
+            </div>
+          ) : <div className="organization-empty"><Users size={20} /><div><strong>{loading ? "Loading team totals…" : "Team totals unavailable"}</strong><p>Open Team &amp; access for the current roster.</p></div></div>}
+          <div className="organization-card-actions"><button className="secondary" onClick={() => onNavigate("Organization Settings")}>Operating areas & settings</button><button className="secondary" onClick={() => onNavigate("Project team")}>Team & access</button></div>
+        </section>
+        )}
+
+        {hasDashboardSection(sections, "approvals") && (
+        <section className="organization-card" aria-labelledby="org-dashboard-approvals">
+          <div className="organization-card-heading"><div><span className="eyebrow">APPROVALS PENDING</span><h3 id="org-dashboard-approvals">Decisions waiting on this organization</h3></div><FileCheck2 size={20} /></div>
+          <div className="organization-fact-grid">
+            <div><small>New applications</small><strong>{n("applications","pending")}</strong><span>{readyForOffer ?? "—"} ready for a formal offer</span></div>
+            <div><small>Surveys to review</small><strong>{n("responses","submitted")}</strong><span>{n("responses","correction_required")} awaiting correction</span></div>
+            <div><small>Member invitations</small><strong>{extras ? extras.pendingInvitations : "—"}</strong><span>Pending acceptance</span></div>
+            <div><small>Identity changes</small><strong>{extras ? extras.pendingIdentityChanges : "—"}</strong><span>Awaiting platform re-verification</span></div>
+          </div>
+          <div className="organization-card-actions"><button className="secondary" onClick={() => onNavigate("Survey projects")}>Review surveys</button><button className="secondary" onClick={() => onNavigate("Workforce marketplace")}>Review applications</button></div>
+        </section>
+        )}
+
+        {hasDashboardSection(sections, "finance") && (
+        <section className="organization-card" aria-labelledby="org-dashboard-finance">
+          <div className="organization-card-heading"><div><span className="eyebrow">FINANCE SUMMARY</span><h3 id="org-dashboard-finance">Payables and journal movements</h3></div><CircleDollarSign size={20} /></div>
+          <div className="organization-fact-grid">
+            <div><small>Eligible payable units</small><strong>{n("payables","eligible")}</strong><span>{n("payables","ineligible")} not yet eligible</span></div>
+            <div><small>Journal events</small><strong>{n("finance")}</strong><span>Recorded payable movements</span></div>
+            {(extras?.financeMoney || []).map((row) => (
+              <div key={`${row.currency}-${row.state}`}><small>{human(row.state)} ({row.currency})</small><strong>{Number(row.amount).toLocaleString("en-PK")}</strong><span>Journal total, not a wallet balance</span></div>
+            ))}
+          </div>
+          {extras && !extras.financeMoney.length && <p>No payable journal movements recorded yet. Real-money payout rails are not live; amounts here are accounting records.</p>}
+          {!extras && <p>{loading ? "Loading finance totals…" : "Finance journal totals unavailable. Open Project finance for the recorded totals."}</p>}
+          <div className="organization-card-actions"><button className="secondary" onClick={() => onNavigate("Workforce payables")}>Open payables</button><button className="secondary" onClick={() => onNavigate("Project funding")}>Project finance</button></div>
+        </section>
+        )}
+
+        {hasDashboardSection(sections, "compliance-documents") && (
+        <section className="organization-card" aria-labelledby="org-dashboard-compliance">
+          <div className="organization-card-heading"><div><span className="eyebrow">COMPLIANCE DOCUMENTS</span><h3 id="org-dashboard-compliance">Evidence status</h3></div><ShieldCheck size={20} /></div>
+          {extras ? (
+            <div className="organization-fact-grid">
+              <div><small>Documents</small><strong>{extras.compliance.total}</strong><span>{extras.compliance.accepted} accepted</span></div>
+              <div><small>Awaiting review</small><strong>{extras.compliance.pendingReview}</strong><span>Uploaded, not yet decided</span></div>
+              <div><small>Quarantined</small><strong>{extras.compliance.quarantined}</strong><span>Pending scan or reviewer release</span></div>
+              <div><small>Expired</small><strong>{extras.compliance.expired}</strong><span>Renewal required</span></div>
+            </div>
+          ) : <div className="organization-empty"><ShieldCheck size={20} /><div><strong>{loading ? "Loading document status…" : "Document status unavailable"}</strong><p>Open Organization Settings for compliance documents.</p></div></div>}
+          {extras && extras.compliance.total === 0 && <p>No compliance documents uploaded yet.</p>}
+          <div className="organization-card-actions"><button className="secondary" onClick={() => onNavigate("Organization Settings")}>Documents & compliance</button></div>
+        </section>
+        )}
 
         <section className="organization-card organization-quick-access">
           <div className="organization-card-heading"><div><span className="eyebrow">QUICK ACCESS</span><h3>Run daily operations</h3></div><ShieldCheck size={20} /></div>
