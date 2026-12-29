@@ -3,6 +3,8 @@ import type { Database, Json } from "../../lib/supabase/database.types";
 import { db } from "../../lib/supabase/client";
 import {friendlyError} from "../../lib/observability";
 import {offlineOwner} from "./fieldOwner";
+import {classifyQueueFailure,nextQueueTransition,type QueueFailureKind} from "./queuePolicy";
+export {MAX_QUEUE_ATTEMPTS} from "./queuePolicy";
 export {offlineOwner,rememberFieldOwner,lockFieldDevice} from "./fieldOwner";
 
 
@@ -39,7 +41,7 @@ type StoredQueue = {
   state: QueueState;
   error: string;
   recoveredAt?: number;
-  failureKind?: "rejected" | "unreadable" | "consent_withdrawn";
+  failureKind?: QueueFailureKind;
   cipher: Cipher;
 };
 type StoredDraft = {
@@ -163,6 +165,27 @@ function changed() {
   window.dispatchEvent(new Event("poem:survey-queue-change"));
 }
 
+// Eviction guard (offline audit A2, cheap slice): ask the browser for
+// persistent storage the first time field data is downloaded, drafted,
+// or queued in a session — not only from a manual Device-tab button.
+// Fire-and-forget: a refusal must never block capture, and the Device
+// tab surfaces persisted() honestly. This does not protect against a
+// user clearing site data; recovery copy must never instruct that.
+let persistRequested = false;
+export function requestPersistentStorage() {
+  if (persistRequested) return;
+  persistRequested = true;
+  try {
+    void navigator.storage?.persist?.().catch(() => undefined);
+  } catch { /* storage API unavailable; capture continues */ }
+}
+export async function storagePersisted(): Promise<boolean | null> {
+  try {
+    if (!navigator.storage?.persisted) return null;
+    return await navigator.storage.persisted();
+  } catch { return null; }
+}
+
 export async function saveSurveyDeviceDraft(
   ownerId: string,
   projectId: string,
@@ -170,6 +193,7 @@ export async function saveSurveyDeviceDraft(
   payload: SurveyDeviceDraft,
 ) {
   const generation=fieldGeneration(ownerId);
+  requestPersistentStorage();
   const value = await openDatabase();
   await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);
   const cipher = await encrypt(payload);
@@ -215,6 +239,7 @@ export async function deleteSurveyDeviceDraft(
 }
 
 export async function enqueueSurveySave(ownerId: string, args: SaveArgs) {
+  requestPersistentStorage();
   const generation=fieldGeneration(ownerId);await assertOwner(ownerId);
   if (!args.p_request_id || !args.p_project) throw new Error("Survey request and project IDs are required");
   const requestId = args.p_request_id;
@@ -369,21 +394,64 @@ export async function retryAttentionSurvey(ownerId: string, id: string) {
   if (!row) throw new Error("Failed survey copy is no longer available");
   if (row.recoveredAt) throw new Error("This copy was recovered for editing. Review its draft instead of retrying the old request.");
   await assertOwner(ownerId);
-  row.state="pending"; row.nextAttemptAt=0; row.error=""; delete row.failureKind;
+  row.state="pending"; row.nextAttemptAt=0; row.error=""; row.attempts=0; delete row.failureKind;
   await putQueue(row); // Exact encrypted args and request UUID retained.
 }
 
-export async function discardAttentionSurvey(ownerId: string, id: string) {
+/**
+ * Discard a needs_attention copy. An audit note is required and is
+ * kept on-device (encrypted field record, no payload answers) with
+ * the failure metadata, so a discard is never silent. The note and
+ * the deletion commit in one transaction.
+ */
+export async function discardAttentionSurvey(ownerId: string, id: string, note: string) {
   await assertOwner(ownerId);
-  const value=await openDatabase(), tx=value.transaction("queue","readwrite"), done=transactionDone(tx);
+  const auditNote = note.trim().slice(0, 500);
+  if (auditNote.length < 3) throw new Error("Add a short audit note explaining why this copy is being discarded.");
+  const rows = await queueRows(ownerId);
+  const existing = rows.find((item) => item.id === id && item.state === "needs_attention");
+  if (!existing) throw new Error("Failed survey copy is no longer available");
+  const cipher = await encrypt({
+    note: auditNote,
+    projectId: existing.projectId,
+    responseId: existing.responseId,
+    failureKind: existing.failureKind || null,
+    attempts: existing.attempts,
+    error: existing.error.slice(0, 500),
+    createdAt: existing.createdAt,
+    discardedAt: Date.now(),
+  });
+  await assertOwner(ownerId);
+  const value=await openDatabase(), tx=value.transaction(["queue","field_records"],"readwrite"), done=transactionDone(tx);
   const store=tx.objectStore("queue"), row=await request(store.get(id)) as StoredQueue | undefined;
-  if (row?.ownerId === ownerId && row.state === "needs_attention") store.delete(id);
+  if (row?.ownerId === ownerId && row.state === "needs_attention") {
+    tx.objectStore("field_records").put({id:`${ownerId}:queue-discard-audit:${id}`,ownerId,kind:"queue-discard-audit",key:id,updatedAt:Date.now(),cipher});
+    store.delete(id);
+  }
   await done;
   changed();
 }
 
-export function definitiveSurveySaveError(error: { code?: string | null }) {
-  return /^(P0001|22\w{3}|23\w{3}|42501|40001|40P01)$/.test(error.code || "");
+/** Export one needs_attention copy as JSON for support/inspection. */
+export async function exportAttentionSurvey(ownerId: string, id: string): Promise<string> {
+  const rows = await queueRows(ownerId);
+  const row = rows.find((item) => item.id === id && item.state === "needs_attention");
+  if (!row) throw new Error("Failed survey copy is no longer available");
+  const args = await inspectAttentionSurvey(ownerId, id);
+  return JSON.stringify({
+    exportedAt: new Date().toISOString(),
+    projectId: row.projectId,
+    responseId: row.responseId,
+    failureKind: row.failureKind || null,
+    attempts: row.attempts,
+    error: row.error,
+    createdAt: new Date(row.createdAt).toISOString(),
+    request: args,
+  }, null, 2);
+}
+
+export function definitiveSurveySaveError(error: { code?: string | null; status?: number | null; message?: string | null }) {
+  return classifyQueueFailure(error).permanent;
 }
 
 export const CONSENT_WITHDRAWN_SAVE_MESSAGE =
@@ -421,8 +489,17 @@ export async function markQueuedSurveyConsentWithdrawn(
   await putQueue(row);
 }
 
-function retryDelay(attempts: number) {
-  return Math.min(300_000, 5_000 * 2 ** Math.min(attempts, 6));
+function applyFailure(row: StoredQueue, error: { code?: string | null; status?: number | null; message?: string | null }, message: string) {
+  const transition = nextQueueTransition(row.attempts, error, Date.now(), Math.random());
+  row.state = transition.state;
+  row.attempts = transition.attempts;
+  row.nextAttemptAt = transition.nextAttemptAt;
+  if (transition.failureKind) row.failureKind = transition.failureKind;
+  else delete row.failureKind;
+  row.error = (transition.state === "needs_attention"
+    ? `${message} ${transition.reason}`
+    : message).slice(0, 1000);
+  row.updatedAt = Date.now();
 }
 
 export async function markQueuedSurveyAttention(
@@ -448,11 +525,7 @@ export async function markQueuedSurveyPending(
   const rows = await queueRows(ownerId);
   const row = rows.find((item) => item.id === queueId(ownerId, requestId));
   if (!row) return;
-  row.state = "pending";
-  row.error = message.slice(0, 1000);
-  row.attempts += 1;
-  row.nextAttemptAt = Date.now() + retryDelay(row.attempts);
-  row.updatedAt = Date.now();
+  applyFailure(row, { message }, message);
   await putQueue(row);
 }
 
@@ -476,7 +549,13 @@ async function syncQueueOnce(ownerId: string, force=false) {
       row.syncingAt=Date.now();await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);
       if (Object.values((args.p_answers || {}) as Record<string,Json>).some(v=>typeof v === "string" && v.startsWith("local-file:"))) {
 
-        args=await prepareSurveyAttachments(ownerId,args);
+        // Bounded wait: a hung attachment RPC must not stall every
+        // later queue item. On timeout this item backs off (and
+        // eventually dead-letters); the pass continues with others.
+        args=await Promise.race([
+          prepareSurveyAttachments(ownerId,args),
+          new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error("Attachment preparation timed out; this copy will retry")),60_000)),
+        ]);
         row.cipher=await encrypt(args);
         await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row); // Persist deterministic server references before any survey RPC.
       }
@@ -488,19 +567,11 @@ async function syncQueueOnce(ownerId: string, force=false) {
       await assertOwner(ownerId);
       delete row.syncingAt;
       if (result.error) {
-        if (definitiveSurveySaveError(result.error)) {
-          row.state = "needs_attention";
-          row.failureKind = "rejected";
-          row.error = friendlyError(result.error).slice(0, 1000);
-          row.updatedAt = Date.now();
-          await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);
-        } else {
-          row.error = friendlyError(result.error).slice(0, 1000);
-          row.attempts += 1;
-          row.nextAttemptAt = Date.now() + retryDelay(row.attempts);
-          row.updatedAt = Date.now();
-          await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);
-        }
+        // Permanent failures dead-letter immediately; transient ones
+        // back off and dead-letter after MAX_QUEUE_ATTEMPTS. Either
+        // way the pass continues: one poison item never blocks others.
+        applyFailure(row, result.error, friendlyError(result.error));
+        await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);
         continue;
       }
       if (!args.p_request_id) throw new Error("Queued survey request ID is missing");
@@ -532,11 +603,7 @@ async function syncQueueOnce(ownerId: string, force=false) {
     } catch (error) {
       await assertOwner(ownerId);
       delete row.syncingAt;
-      if(definitiveSurveySaveError(error as {code?:string})) {row.state="needs_attention";row.failureKind="rejected";row.error=friendlyError(error);await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);continue;}
-      row.error = (friendlyError(error) || "Sync failed").slice(0, 1000);
-      row.attempts += 1;
-      row.nextAttemptAt = Date.now() + retryDelay(row.attempts);
-      row.updatedAt = Date.now();
+      applyFailure(row, error as {code?:string;status?:number;message?:string}, friendlyError(error) || "Sync failed");
       await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);await putQueue(row);
     }
   }
@@ -546,6 +613,7 @@ async function syncQueueOnce(ownerId: string, force=false) {
 // 2.11 records share the existing nonextractable AES key; payloads remain owner scoped.
 type FieldRecord = {id:string;ownerId:string;kind:string;key:string;updatedAt:number;cipher?:Cipher;responseId?:string};
 export async function putFieldRecord(ownerId:string,kind:string,key:string,payload:unknown) {
+  requestPersistentStorage();
   const generation=fieldGeneration(ownerId);
   await assertOwner(ownerId);
   const cipher=await encrypt(payload);await assertOwner(ownerId);assertFieldGeneration(ownerId,generation);
@@ -601,6 +669,7 @@ export async function getFieldRecord<T>(ownerId:string,kind:string,key:string):P
   const result=await decrypt<T>(row.cipher);await assertOwner(ownerId);return result;
 }
 export async function putFieldRecords(ownerId:string,items:{kind:string;key:string;value:unknown}[]) {
+  requestPersistentStorage();
   const generation=fieldGeneration(ownerId);
   await assertOwner(ownerId);
   const rows=await Promise.all(items.map(async item=>({id:`${ownerId}:${item.kind}:${item.key}`,ownerId,kind:item.kind,key:item.key,updatedAt:Date.now(),cipher:await encrypt(item.value)})));

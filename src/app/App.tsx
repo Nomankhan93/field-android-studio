@@ -13,6 +13,7 @@ const CertificateVerification=lazy(()=>import("../features/workforce/ReputationC
 import {parseAppRoute} from "./routes";
 import {canUseRecoveryForm,clearRecoveryUser,recoveryRedirectError,recoveryUserId,rememberRecoveryUser} from "../features/auth/recoverySession";
 import { reportDiagnostic, userFacingError } from "../lib/observability";
+import {ServiceWorkerUpdate} from "./ServiceWorkerUpdate";
 export function App() {
   const [connection,setConnection]=useState(navigator.onLine);
   const [field,setField]=useState(!navigator.onLine),[cachedOwner,setCachedOwner]=useState(offlineOwner());
@@ -96,14 +97,14 @@ export function App() {
   if(publicRoute.kind==='verify'||legacyCertificate)return <Suspense fallback={<div className="setup" role="status">Opening certificate verification…</div>}><CertificateVerification initialCode={publicRoute.kind==='verify'?publicRoute.entityId||'':legacyCertificate||''}/></Suspense>;
   if(!connection&&!cachedOwner&&!recoveryRequested)return <main className="panel"><h1>Field device locked</h1><p>Connect and sign in as the owner to reopen downloaded data. Device copies have not been deleted.</p></main>;
   if(field&&cachedOwner&&!recoveryRequested&&parseAppRoute().kind==="unknown")return <main className="panel"><h1>Page not found</h1><p>This address is invalid. Your downloaded data is unchanged.</p><a href="/app/field">Open downloaded field workspace</a></main>;
-  if(field&&cachedOwner&&!recoveryRequested)return <Suspense fallback={<p>Opening downloaded field workspace…</p>}><OfflineFieldWorkspace key={cachedOwner} ownerId={cachedOwner} initialView={parseAppRoute().page==="My Attendance"||parseAppRoute().page==="My Timesheets"?"attendance":"surveys"} initialAssignmentId={parseAppRoute().entityKind==="assignment"?parseAppRoute().entityId:null} initialSessionId={parseAppRoute().entityKind==="attendance_session"?parseAppRoute().entityId:null} back={()=>setField(false)}/></Suspense>;
+  if(field&&cachedOwner&&!recoveryRequested)return <><ServiceWorkerUpdate/><Suspense fallback={<p>Opening downloaded field workspace…</p>}><OfflineFieldWorkspace key={cachedOwner} ownerId={cachedOwner} initialView={parseAppRoute().page==="My Attendance"||parseAppRoute().page==="My Timesheets"?"attendance":"surveys"} initialAssignmentId={parseAppRoute().entityKind==="assignment"?parseAppRoute().entityId:null} initialSessionId={parseAppRoute().entityKind==="attendance_session"?parseAppRoute().entityId:null} back={()=>setField(false)}/></Suspense></>;
   if (!ready)
     return (
       <div className="setup" role="status">
         Opening FieldLance…
       </div>
     );
-  return session && !recoveryRequested && localStorage.getItem("poem-field-locked")!=="yes" ? (
+  return <><ServiceWorkerUpdate/>{session && !recoveryRequested && localStorage.getItem("poem-field-locked")!=="yes" ? (
     <Suspense fallback={<div className="setup" role="status">Opening FieldLance workspace…</div>}>
     <Workspace key={session.user.id} session={session} openField={()=>{void flushActiveDraft().then(()=>setField(true)).catch(e=>{reportDiagnostic("offline",e,{operation:"protect_active_draft",phase:"open_field",online:navigator.onLine});window.alert("FieldLance could not protect the current device draft. Please retry before opening Offline field.")})}} />
     </Suspense>
@@ -119,6 +120,6 @@ export function App() {
         history.replaceState({}, "", "/");
       }}
     />
-  );
+  )}</>;
 }
 export default App;

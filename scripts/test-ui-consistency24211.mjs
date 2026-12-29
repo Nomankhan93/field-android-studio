@@ -52,9 +52,9 @@ ok('routing capability navigation and protected field contracts remain byte-iden
     'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
     'src/app/navigation.ts': '7f6730d5dc52be0478e0743d8c4b8c0d1c9f67288185e4ee17e402af519b8e6c', // typed Page union refactor (2026-12-28); labels/groups/mobile/preference behavior equivalence-tested, routing/capability content unchanged
     'src/features/surveys/SurveyForm.tsx': 'a5e19b08a30c44c11eb921fb783eb77d1508eea94b62edb3c1a395c4b90d16ce', // uiux quick wins: friendly-error routing (2026-12-27), consent ordering 00940: consent_captured_at stamp at submit (2026-12-28)
-    'src/features/surveys/offlineSurveyStore.ts': 'ddfc496a344712e70adc6f00de5332c76a7d76398f52ffbf223d19a318a9895f', // shell quick wins: queue-before-getUser so empty-queue tick does no auth round-trip (2026-12-28); consent ordering 00940: withdrawn sync surfaces needs_attention (2026-12-28)
+    'src/features/surveys/offlineSurveyStore.ts': '7eda717cd8e565904756a0c87db7472bfaf656e046d6766d7d278c7809985164', // shell quick wins + consent ordering 00940; dead-letter/SW package: bounded attempts, permanent classification, discard audit, persist-on-enqueue (2026-12-28)
     'src/features/cases/BeneficiaryCasesWorkspace.tsx': 'acd68c34fd9e8cdb12e8b418e757895b5e63c3974bad9226d258abe55c7c2baa', // operations redaction 00930: tier-redacted queue/detail rendering + withheld-field labels (2026-12-28)
-    'scripts/build-field-worker.mjs': '852cbc7846a38adf73f2bc18642fb9031aa96cf5b5cfa9b3741102aaa22021f9',
+    'scripts/build-field-worker.mjs': 'e3592110efcb5a49cdacb387c8d78582f4560fbfab09fb4c74cd4f7b8b0f2050',
   };
   for (const [path, hash] of Object.entries(expected)) assert.equal(sha(path), hash, `${path} changed unexpectedly`);
 });

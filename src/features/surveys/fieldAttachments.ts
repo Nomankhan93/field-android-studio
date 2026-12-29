@@ -39,7 +39,7 @@ export async function uploadAttachment(owner:string,id:string) {
      if(!file.sha256)return;
      try{
        const result=await rpc('finalize_survey_capture_file',{p_id:id,p_sha256:file.sha256,p_magic_mime:file.mime}) as {finalized?:boolean;hash_mismatch?:boolean};
-       if(result?.hash_mismatch)throw Error('Attachment hash mismatch flagged; evidence is quarantined for reviewer decision');
+       if(result?.hash_mismatch)throw Object.assign(Error('Attachment hash mismatch flagged; evidence is quarantined for reviewer decision'),{code:'FL_HASH_MISMATCH'});
      }catch(e){
        // Hosted migration 00840 pending: previous flow until owner pushes.
        if(!isSurveyQuarantineUnavailable(e))throw e;
@@ -47,7 +47,7 @@ export async function uploadAttachment(owner:string,id:string) {
    };
    // Confirm acknowledged objects before trying another TUS URL.
    if(await rpc('offline_capture_upload_complete',{p_id:id})){await finalize();file.state='uploaded';file.offset=file.size;file.error='';await save();return id}
-   const stored=await getFieldRecord<string>(owner,'attachment-bytes',id);if(!stored)throw Error('Encrypted attachment bytes are missing; retain the survey and recover the original file');
+   const stored=await getFieldRecord<string>(owner,'attachment-bytes',id);if(!stored)throw Object.assign(Error('Encrypted attachment bytes are missing; retain the survey and recover the original file'),{code:'FL_ATTACHMENT_MISSING'});
    if(!file.sha256){file.sha256=await sha256Hex(from64(stored));await save()}
    try{
      await rpc('reserve_offline_capture_file',{p_id:id,p_project:file.project,p_question:file.question,p_filename:file.filename,p_mime:file.mime,p_size:file.size,p_consent:file.consent,p_sha256:file.sha256});
@@ -69,7 +69,7 @@ export async function prepareSurveyAttachments(owner:string,args:SaveArgs):Promi
  const answers={...args.p_answers as Record<string,Json>};
  for(const [key,value] of Object.entries(answers))if(typeof value==='string'&&value.startsWith('local-file:')){
    const id=value.slice(11),file=await getFieldRecord<LocalAttachment>(owner,'attachment',id);
-   if(!file||file.project!==args.p_project||file.question!==key)throw Object.assign(Error('Attachment belongs to different question/project; recover for editing'),{code:'P0001'});
+   if(!file||file.project!==args.p_project||file.question!==key)throw Object.assign(Error('Attachment belongs to different question/project; recover for editing'),{code:'FL_ATTACHMENT_MISMATCH'});
    answers[key]=await uploadAttachment(owner,id);
  }
  return {...args,p_answers:answers};

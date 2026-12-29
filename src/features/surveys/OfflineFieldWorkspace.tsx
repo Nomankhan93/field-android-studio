@@ -22,7 +22,7 @@ import type {Project,Template,Person,Household,Response} from './model';
 import {OfflineShellStatus} from './OfflineShellStatus';
 import {SurveyForm} from './SurveyForm';
 import {SurveySyncStatus} from './SurveySyncStatus';
-import {fieldRecords,putFieldRecord,lockFieldDevice} from './offlineSurveyStore';
+import {fieldRecords,putFieldRecord,lockFieldDevice,storagePersisted} from './offlineSurveyStore';
 import {type LocalAttachment} from './fieldAttachments';
 import {deviceInventory,eraseDeviceData,eraseConfirmation,cleanDeviceReceipts} from './fieldDeviceLifecycle';
 import {deviceFreshness} from './deviceFreshness';
@@ -50,11 +50,12 @@ export function OfflineFieldWorkspace({ownerId,back,initialView='surveys',initia
  const [,tick]=useState(0);
  useEffect(()=>{const t=window.setInterval(()=>tick(n=>n+1),30000);return()=>window.clearInterval(t)},[]);
  const [bundles,setBundles]=useState<Bundle[]>([]),[available,setAvailable]=useState<Project[]>([]),[selected,setSelected]=useState<Bundle|null>(null),[editing,setEditing]=useState<Response|null>(null),[collect,setCollect]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[online,setOnline]=useState(navigator.onLine),[inventory,setInventory]=useState<Inventory|null>(null),[files,setFiles]=useState<LocalAttachment[]>([]),[usage,setUsage]=useState<StorageEstimate>({});
+ const [persisted,setPersisted]=useState<boolean|null>(null);
  const [logoutOpen,setLogoutOpen]=useState(false),[eraseOpen,setEraseOpen]=useState(false),[eraseText,setEraseText]=useState(''),[eraseSnapshot,setEraseSnapshot]=useState<Inventory|null>(null);
 
  const refresh=useCallback(async()=>{
    const cleanupAt=window.localStorage.getItem('fieldlance-device-erasing:'+ownerId);if(cleanupAt&&Date.now()-Number(cleanupAt)<120000)return;
-   try{const [b,i]=await Promise.all([fieldRecords<Bundle>(ownerId,'bundle').catch((e)=>{reportDiagnostic('offline',e,{operation:'read_downloaded_bundles',online:navigator.onLine});setError('Downloaded project data is unreadable or unavailable. Existing copies are retained.');return []}),deviceInventory(ownerId)]);setBundles(b.map(r=>r.value));setInventory(i);setFiles(i.attachments.map(r=>r.value));setUsage(await navigator.storage?.estimate?.()||{})}catch(e){reportDiagnostic('offline',e,{operation:'device_inventory',online:navigator.onLine});setInventory(null);setBundles([]);setFiles([]);setSelected(null);setError(userFacingError(e,'Device data could not be inspected. Existing encrypted copies are retained.'))}
+   try{const [b,i]=await Promise.all([fieldRecords<Bundle>(ownerId,'bundle').catch((e)=>{reportDiagnostic('offline',e,{operation:'read_downloaded_bundles',online:navigator.onLine});setError('Downloaded project data is unreadable or unavailable. Existing copies are retained.');return []}),deviceInventory(ownerId)]);setBundles(b.map(r=>r.value));setInventory(i);setFiles(i.attachments.map(r=>r.value));setUsage(await navigator.storage?.estimate?.()||{});setPersisted(await storagePersisted())}catch(e){reportDiagnostic('offline',e,{operation:'device_inventory',online:navigator.onLine});setInventory(null);setBundles([]);setFiles([]);setSelected(null);setError(userFacingError(e,'Device data could not be inspected. Existing encrypted copies are retained.'))}
  },[ownerId]);
  useEffect(()=>{void refresh();const update=()=>void refresh(),connection=()=>setOnline(navigator.onLine);window.addEventListener('poem:survey-queue-change',update);window.addEventListener('fieldlance:attendance-queue-change',update);window.addEventListener('storage',update);window.addEventListener('online',connection);window.addEventListener('offline',connection);return()=>{window.removeEventListener('poem:survey-queue-change',update);window.removeEventListener('fieldlance:attendance-queue-change',update);window.removeEventListener('storage',update);window.removeEventListener('online',connection);window.removeEventListener('offline',connection)}},[refresh]);
  useEffect(()=>{
@@ -164,7 +165,7 @@ export function OfflineFieldWorkspace({ownerId,back,initialView='surveys',initia
    {view==='device'&&<>
      <Card className={styles.sectionCard}>
        <SectionHeader title="Device storage & lifecycle" description="Encrypted field copies belong to this signed-in account on this browser. Device cleanup never deletes server records." actions={<Button type="button" disabled={busy} onClick={()=>void refresh()}>Refresh device status</Button>}/>
-       <p className={styles.helper}>Device storage: {storageLabel(usage.usage||0)} used{usage.quota?` of ${storageLabel(usage.quota)} estimated quota`:''}. Downloaded access expires after at most seven days; remote revocation is checked when connected.</p>
+       <p className={styles.helper}>Device storage: {storageLabel(usage.usage||0)} used{usage.quota?` of ${storageLabel(usage.quota)} estimated quota`:''}. Persistent storage: {persisted===null?'unknown in this browser':persisted?'granted — the browser will not evict field data under storage pressure':'not granted — the browser may evict field data under storage pressure; sync promptly and do not clear site data before syncing'}. Persistence is requested automatically when projects are downloaded or copies are queued. Downloaded access expires after at most seven days; remote revocation is checked when connected.</p>
        <div className={styles.rowActions}><Button type="button" disabled={busy||collect} onClick={()=>void action(async()=>{const granted=await navigator.storage?.persist?.();setNotice(granted?'Persistent storage granted by browser.':'Browser did not grant persistence. Keep regular server backups and do not clear browser data before sync.')})}>Request persistent storage</Button><Button type="button" disabled={busy||collect} onClick={()=>void action(async()=>{await cleanDeviceReceipts(ownerId);setNotice('Acknowledged device copies cleaned. Server records remain unchanged.')})}>Clean acknowledged copies</Button><Button type="button" variant="danger" disabled={busy||collect} onClick={()=>void prepareErase()}>Erase my device data</Button></div>
      </Card>
 

@@ -33,6 +33,7 @@
 ./docs/MOBILE-PRODUCTION-ACCEPTANCE-2.41.17.md
 ./docs/MOCK-WALLET-QUARANTINE-FIN03.md
 ./docs/NAVIGATION-CAPABILITY-2.41.14.md
+./docs/OFFLINE-DEAD-LETTER-SW.md
 ./docs/OPERATING-AREAS.md
 ./docs/OPERATIONS-REDACTION-00930.md
 ./docs/ORGANIZATION-IDENTITY.md
@@ -579,6 +580,7 @@
 ./scripts/test-current-state-stabilization.mjs
 ./scripts/test-data-integrity2430.mjs
 ./scripts/test-database.mjs
+./scripts/test-dead-letter-sw.mjs
 ./scripts/test-device241.mjs
 ./scripts/test-directory2431i.mjs
 ./scripts/test-earnings-wallet2250.mjs
@@ -758,6 +760,7 @@
 ./src/app/navigation.ts
 ./src/app/publicOrigin.ts
 ./src/app/routes.ts
+./src/app/ServiceWorkerUpdate.tsx
 ./src/app/version.ts
 ./src/app/workspaceLifecycle.ts
 ./src/app/workspaceRefresh.ts
@@ -901,6 +904,7 @@
 ./src/features/surveys/OfflineFieldWorkspace.tsx
 ./src/features/surveys/OfflineShellStatus.tsx
 ./src/features/surveys/offlineSurveyStore.ts
+./src/features/surveys/queuePolicy.ts
 ./src/features/surveys/SurveyForm.module.css
 ./src/features/surveys/SurveyForm.tsx
 ./src/features/surveys/surveyPresentation.ts
