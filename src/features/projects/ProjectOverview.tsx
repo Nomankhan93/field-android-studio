@@ -34,6 +34,7 @@ export function ProjectOverview({
   geographies,
   canManageProject,
   canManageFinance,
+  allowedTabs,
   onOpenTab,
   onReport,
 }: {
@@ -41,6 +42,7 @@ export function ProjectOverview({
   geographies: Geo[];
   canManageProject: boolean;
   canManageFinance: boolean;
+  allowedTabs: readonly string[];
   onReport: (selection:ReportSelection)=>void;
   onOpenTab: (tab: "team" | "recruitment" | "field-work" | "responses" | "cases" | "finance" | "governance" | "documents" | "activity") => void;
 }) {
@@ -138,22 +140,22 @@ export function ProjectOverview({
         </section>
 
         <div className={styles.projectMetricGrid}>
-          <button type="button" className={styles.projectMetric} onClick={() => onReport({kind:"responses",status:"submitted"})}><ClipboardCheck/><span><small>Pending review</small><strong>{summary.submitted}</strong><em>{summary.correction} need correction</em></span></button>
-          <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("team")}><Users/><span><small>Project staff</small><strong>{summary.staff.filter((row) => row.status === "active").length}</strong><em>current visible roster</em></span></button>
+          {allowedTabs.includes("reports") && <button type="button" className={styles.projectMetric} onClick={() => onReport({kind:"responses",status:"submitted"})}><ClipboardCheck/><span><small>Pending review</small><strong>{summary.submitted}</strong><em>{summary.correction} need correction</em></span></button>}
+          {allowedTabs.includes("team") && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("team")}><Users/><span><small>Project staff</small><strong>{summary.staff.filter((row) => row.status === "active").length}</strong><em>current visible roster</em></span></button>}
           {canManageProject && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("field-work")}><MapPin/><span><small>Field assignments</small><strong>{summary.activeAssignments ?? 0}</strong><em>offered or active</em></span></button>}
           {canManageProject && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("recruitment")}><Users/><span><small>Recruitment</small><strong>{summary.applications ?? 0}</strong><em>{summary.openOpportunities ?? 0} open opportunities</em></span></button>}
           {canManageProject && <button type="button" className={styles.projectMetric} onClick={() => onReport({kind:"cases",status:"__active"})}><ClipboardCheck/><span><small>Open cases</small><strong>{summary.cases ?? 0}</strong><em>project-scoped impact work</em></span></button>}
           {canManageFinance && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("finance")}><Coins/><span><small>Funding coverage</small><strong>{summary.funding ? fundingPresentation(summary.funding.funding_state).label : "Loading"}</strong><em>{summary.funding ? `${project.compensation_currency} ${Number(summary.funding.coverage_available || 0).toLocaleString()} free reserve · ${summary.funding.shortfall ? `${project.compensation_currency} ${Number(summary.funding.shortfall).toLocaleString()} shortfall` : "no current shortfall"}` : "Loading finance"}</em></span></button>}
         </div>
 
-        <section className={styles.projectNextAction}>
+        {allowedTabs.includes(nextAction.tab) && <section className={styles.projectNextAction}>
           <div><span className="eyebrow">NEXT ACTION</span><h3>{nextAction.title}</h3><p>{nextAction.copy}</p></div>
           <button type="button" className="primary" onClick={() => onOpenTab(nextAction.tab)}>{nextAction.label}<ArrowRight size={16}/></button>
-        </section>
+        </section>}
 
         <div className={styles.projectOverviewColumns}>
-          <section className={styles.projectOverviewCard}><h3>Response health</h3><dl><div><dt>Approved</dt><dd>{summary.approved}</dd></div><div><dt>Pending review</dt><dd>{summary.submitted}</dd></div><div><dt>Correction required</dt><dd>{summary.correction}</dd></div><div><dt>Rejected</dt><dd>{summary.rejected}</dd></div></dl><button className="link" type="button" onClick={() => onOpenTab("responses")}>Open response queue →</button></section>
-          <section className={styles.projectOverviewCard}><h3>Project controls</h3><dl><div><dt>Recruitment</dt><dd>{human(project.recruitment_status)}</dd></div><div><dt>Required Field Workers</dt><dd>{project.required_volunteers ?? "Not set"}</dd></div><div><dt>Governance</dt><dd>Policy v{project.governance_version}</dd></div><div><dt>Closure</dt><dd>{human(project.project_closure_state)}</dd></div></dl><div className={styles.projectCardLinks}><button className="link" type="button" onClick={() => onOpenTab("governance")}>Governance</button><button className="link" type="button" onClick={() => onOpenTab("documents")}>Documents</button>{canManageProject && <button className="link" type="button" onClick={() => onOpenTab("activity")}>Activity</button>}</div></section>
+          <section className={styles.projectOverviewCard}><h3>Response health</h3><dl><div><dt>Approved</dt><dd>{summary.approved}</dd></div><div><dt>Pending review</dt><dd>{summary.submitted}</dd></div><div><dt>Correction required</dt><dd>{summary.correction}</dd></div><div><dt>Rejected</dt><dd>{summary.rejected}</dd></div></dl>{allowedTabs.includes("responses") && <button className="link" type="button" onClick={() => onOpenTab("responses")}>Open response queue →</button>}</section>
+          <section className={styles.projectOverviewCard}><h3>Project controls</h3><dl><div><dt>Recruitment</dt><dd>{human(project.recruitment_status)}</dd></div><div><dt>Required Field Workers</dt><dd>{project.required_volunteers ?? "Not set"}</dd></div><div><dt>Governance</dt><dd>Policy v{project.governance_version}</dd></div><div><dt>Closure</dt><dd>{human(project.project_closure_state)}</dd></div></dl><div className={styles.projectCardLinks}>{allowedTabs.includes("governance") && <button className="link" type="button" onClick={() => onOpenTab("governance")}>Governance</button>}{allowedTabs.includes("documents") && <button className="link" type="button" onClick={() => onOpenTab("documents")}>Documents</button>}{canManageProject && allowedTabs.includes("activity") && <button className="link" type="button" onClick={() => onOpenTab("activity")}>Activity</button>}</div></section>
         </div>
       </>}
     </section>

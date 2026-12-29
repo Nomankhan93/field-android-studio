@@ -76,7 +76,7 @@ const ProjectTeamWorkspace = lazy(() => import("../features/projects/ProjectTeam
 const ReportsWorkspace = lazy(() => import("../features/analytics/ReportsWorkspace").then(m=>({default:m.ReportsWorkspace})));
 const ProjectWorkspace = lazy(() => import("../features/projects/ProjectWorkspace").then(m => ({default: m.ProjectWorkspace})));
 import type {ProjectWorkspaceTab} from "../features/projects/ProjectWorkspace";
-import {getAuthorizedNavigationPages, getCapabilityContract, hasStaffWorkspaceAccess, type NavigationWorkspaceKind} from "./capabilityContract";
+import {getAuthorizedNavigationPages, getAuthorizedProjectTabs, getCapabilityContract, hasProjectWorkspaceAccess, hasStaffWorkspaceAccess, type NavigationWorkspaceKind} from "./capabilityContract";
 const OrganizationSettings=lazy(()=>import("../features/organizations/OrganizationSettings").then(m=>({default:m.OrganizationSettings})));
 const OrganizationInvitationInbox=lazy(()=>import("../features/organizations/OrganizationInvitationInbox").then(m=>({default:m.OrganizationInvitationInbox})));
 const ReputationCertificates=lazy(()=>import("../features/workforce/ReputationCertificates").then(m=>({default:m.ReputationCertificates})));
@@ -887,7 +887,8 @@ export function Workspace({ session, openField }: { session: Session; openField:
   });
   const nav = authorizedPages.map((name) => [name, navigationIcon(name)] as const);
   const navNames = authorizedPages.join("|");
-  const pageAllowed=authorizedPages.includes(page) || (page==='Project workspace' && Boolean(browserRoute.projectId) && (organizationWorkspace || poem || projectScope));
+  const canOpenProjectWorkspace = hasProjectWorkspaceAccess({organizationWorkspace, projectWorkspace: projectScope, capabilities});
+  const pageAllowed=authorizedPages.includes(page) || (page==='Project workspace' && Boolean(browserRoute.projectId) && canOpenProjectWorkspace);
   useEffect(()=>{
     if(!access || !isExplicitRoute(browserRoute) || !browserRoute.scopeHint) return;
     const resolved=resolveWorkspace(access,browserRoute.scopeHint);
@@ -902,13 +903,13 @@ export function Workspace({ session, openField }: { session: Session; openField:
       invalidateDirectories();navigationEpoch.current++;setScope(resolved);scopeRef.current=resolved;setSelected(null);setFocusedProject(null);setOrgEdit(null);setQuery("");setFilter("all");
     }
     const requested=browserRoute.page || workspaceHome(resolved);
-    const allowed=nav.some(([name])=>name===requested) || (requested==="Project workspace" && Boolean(browserRoute.projectId) && (organizationWorkspace || poem || projectScope));
+    const allowed=nav.some(([name])=>name===requested) || (requested==="Project workspace" && Boolean(browserRoute.projectId) && canOpenProjectWorkspace);
     if(allowed)setPageState(requested);
     else {const home=workspaceHome(resolved);setPageState(home);syncRoute({scope:resolved,page:home},true);}
   },[browserRoute,access,navNames]);
   useEffect(()=>{
     const projectId=browserRoute.projectId;
-    if(!access || !validScope || !projectId || browserRoute.page!=="Project workspace" || scope.startsWith("project:") || (!organizationWorkspace && !poem)){return;}
+    if(!access || !validScope || !projectId || browserRoute.page!=="Project workspace" || scope.startsWith("project:") || (!organizationWorkspace && !surveyManage)){return;}
     const epoch=authorityEpoch.current;
     let live=true;
     const query=db!.from("survey_projects").select("*").eq("id",projectId);
@@ -919,7 +920,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
       setFocusedProject(data as Row);
     });
     return()=>{live=false};
-  },[browserRoute.projectId,browserRoute.page,scope,authorityRevision,revision,projectRefreshRevision,validScope,organizationWorkspace,poem]);
+  },[browserRoute.projectId,browserRoute.page,scope,authorityRevision,revision,projectRefreshRevision,validScope,organizationWorkspace,surveyManage]);
   const change = (p: string) => {
     setMenu(false);
     if (!nav.some(([name]) => name === p)) return;
@@ -932,6 +933,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
   };
   const openReport = (selection:ReportSelection) => {setReportSelection(selection);change("Reports & Analytics")};
   const openProjectWorkspace = (project: Row) => {
+    if (!canOpenProjectWorkspace) return;
     const navigation=++navigationEpoch.current, epoch=authorityEpoch.current;
     void requestAuthoringNavigation().then(async leave=>{
       if(!leave)return;await flushActiveDraft();
@@ -1185,9 +1187,9 @@ export function Workspace({ session, openField }: { session: Session; openField:
               <section className="panel">
                 <div className="panel-title">
                   <h2>Recent activity</h2>
-                  <button className="link" onClick={() => change("Activity")}>
+                  {authorizedPages.includes("Activity") && <button className="link" onClick={() => change("Activity")}>
                     View activity
-                  </button>
+                  </button>}
                 </div>
                 <EventList events={events.slice(0, 4)} />
               </section>
@@ -1562,6 +1564,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
               canManageProject={canManageWorkspaceProject}
               canManageFinance={canManageWorkspaceFinance}
               canManageCases={canManageWorkspaceProject}
+              allowedTabs={getAuthorizedProjectTabs(capabilities)}
               platformFinance={financeManage}
               surveyManage={surveyManage}
               onNavigate={change}
@@ -1630,6 +1633,9 @@ export function Workspace({ session, openField }: { session: Session; openField:
               organizationId={organizationWorkspace ? scope : null}
               projectId={projectScopeId}
               canCreate={Boolean(organizationWorkspace || (projectScope && canManageProjectAssignments) || managePlatformOperations)}
+              allowedPages={authorizedPages}
+              currentUserId={session.user.id}
+              readOnlyUnlessOwn={Boolean(poem && account.platform_role === "auditor")}
               onNavigate={change}
               initialTaskId={browserRoute.entityKind === "task" ? browserRoute.entityId : null}
             />

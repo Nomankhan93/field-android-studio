@@ -23,13 +23,13 @@ const mocks={
  'lucide-react':new Proxy({},{get:()=>Null})
 };
 const {ProjectWorkspace}=load('src/features/projects/ProjectWorkspace.tsx',mocks);
-const props={userId:'alice',projectId:'project',organization:null,project:{title:'Project',status:'active',organizationId:null},geographies:[],orgs:[],canManageTeam:false,canManageRecruitment:false,canManageProject:false,canManageFinance:false,canManageCases:false,platformFinance:false,surveyManage:false,routeTab:'map'};
+const props={userId:'alice',projectId:'project',organization:null,project:{title:'Project',status:'active',organizationId:null},geographies:[],orgs:[],canManageTeam:false,canManageRecruitment:false,canManageProject:false,canManageFinance:false,canManageCases:false,allowedTabs:['reports','overview','team','field-work','map','responses','governance','documents'],platformFinance:false,surveyManage:false,routeTab:'map'};
 let selected=null,route=null,view;
 await act(async()=>{view=create(React.createElement(ProjectWorkspace,{...props,onNavigate:()=>{throw Error('Generic navigation must not lose case identity')},onOpenDelegatedCase:id=>selected=id,onRouteChange:(...args)=>route=args}));});
 await act(async()=>{view.root.findByType(MapFixture).props.onOpenSource({source_kind:'case',source_context_id:'case-exact'});});
 assert.equal(selected,'case-exact');assert.equal(route,null);
 await act(async()=>view.unmount());
-await act(async()=>{view=create(React.createElement(ProjectWorkspace,{...props,canManageCases:true,onNavigate:()=>{},onRouteChange:(...args)=>route=args}));});
+await act(async()=>{view=create(React.createElement(ProjectWorkspace,{...props,canManageCases:true,allowedTabs:[...props.allowedTabs,'cases'],onNavigate:()=>{},onRouteChange:(...args)=>route=args}));});
 await act(async()=>{view.root.findByType(MapFixture).props.onOpenSource({source_kind:'case',source_context_id:'managed-case'});});
 assert.deepEqual(route,['cases','case','managed-case']);
 await act(async()=>view.unmount());

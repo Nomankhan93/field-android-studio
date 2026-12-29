@@ -69,7 +69,7 @@ await ok('Project Manager assignment finalization now matches recruitment author
   const matches=migration.match(/app_private\.can_manage_project\(w\.survey_project_id\)/g)||[];
   assert.equal(matches.length,2);
   assert.doesNotMatch(migration,/app_private\.ngo_admin\(w\.organization_id\)/);
-  assert.match(projectWorkspace,/tab === \"recruitment\" && canManageRecruitment/);
+  assert.match(projectWorkspace,/tab === \"recruitment\" && canOpenTab\(\"recruitment\"\) && canManageRecruitment/);
   assert.match(projectWorkspace,/mode=\"project\"/);
   assert.match(workforce,/complete_work_assignment/);
   assert.match(workforce,/cancel_work_assignment/);

@@ -130,15 +130,23 @@ Decided and enforced:
   RPCs; exact identity/GPS only through the audited break-glass path). This
   part is settled — see `docs/OPERATIONS-REDACTION-00930.md`.
 
-Still open owner decisions (unchanged by this package — auditor access and
-navigation were deliberately not modified):
+Still open owner decision:
 
 1. **Global `audit_events` read** — the auditor can currently read audit
    events globally via `can_audit()`; whether that breadth stays is an owner
    decision.
-2. **Staff navigation visibility** — some staff pages (e.g. Partner NGOs,
-   Survey projects, Verification) are shown to every staff role including
-   the auditor; whether that visibility is intended is an owner decision.
+
+Resolved 2026-12-29 (Step 1 role-based screens, owner-approved): staff
+navigation is strictly capability-matched. Partner NGOs requires
+organization review, Survey projects requires survey management, and
+Verification requires a verification-manager capability, so the auditor's
+staff nav is Reports, Overview, Task Center, Notifications and Activity
+(all server-scoped per role). Staff without a project relationship
+(auditor, Field Worker review, Organization review) cannot deep-link into
+a project workspace; project tabs follow the caller's relationship
+(`getAuthorizedProjectTabs` in `src/app/capabilityContract.ts`), and
+in-screen actions a role cannot use are hidden. No capability was widened
+and no migration was added; RLS/RPC authority is unchanged.
 
 ## UI labels
 

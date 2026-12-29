@@ -57,12 +57,12 @@ ok('every authorized page is grouped (no Other tools) for all workspace kinds', 
   }
 });
 
-ok('auditor visibility unchanged (intent unconfirmed, documented current state)', () => {
+ok('auditor visibility capability-matched (step 1 owner decision 2026-12-29)', () => {
   const pages = getAuthorizedNavigationPages({ kind: 'staff', capabilities: caps('auditor') });
-  for (const page of ['Partner NGOs', 'Survey projects', 'Verification', 'Reports & Analytics', 'Notifications', 'Activity']) {
+  for (const page of ['Reports & Analytics', 'Overview', 'Task Center', 'Notifications', 'Activity']) {
     assert.ok(pages.includes(page), `auditor sees ${page}`);
   }
-  for (const page of ['Accounts', 'Memberships', 'Withdrawal operations', 'Geography', 'NGO applications']) {
+  for (const page of ['Partner NGOs', 'Survey projects', 'Verification', 'Accounts', 'Memberships', 'Withdrawal operations', 'Geography', 'NGO applications']) {
     assert.ok(!pages.includes(page), `auditor does not see ${page}`);
   }
 });

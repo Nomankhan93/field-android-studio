@@ -26,7 +26,7 @@ await ok('2.42.2 is presentation-only and adds no database migration', async () 
 
 await ok('survey routes and capability implementation remain byte-identical', async () => {
   assert.equal(sha256('src/app/routes.ts'), 'b54c0da60b4acb4f7f1b84cb8a9b2d090583e790435402632b6a9c5b34c87879');
-  assert.equal(sha256('src/app/capabilityContract.ts'), '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62');
+  assert.equal(sha256('src/app/capabilityContract.ts'), 'fc0782260aecb3a47aec41ae84932bb82f8bbb681d7a597b787e766e01b2758d');
 });
 
 await ok('survey data model and question-type identifiers remain byte-identical', async () => {

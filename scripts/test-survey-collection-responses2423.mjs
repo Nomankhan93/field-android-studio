@@ -46,7 +46,7 @@ await ok('protected 2.42.2 survey save/storage files remain byte-identical', asy
 
 await ok('route capability navigation and Supabase client contracts remain byte-identical', async () => {
   assert.equal(sha256('src/app/routes.ts'), 'b54c0da60b4acb4f7f1b84cb8a9b2d090583e790435402632b6a9c5b34c87879');
-  assert.equal(sha256('src/app/capabilityContract.ts'), '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62');
+  assert.equal(sha256('src/app/capabilityContract.ts'), 'fc0782260aecb3a47aec41ae84932bb82f8bbb681d7a597b787e766e01b2758d');
   assert.equal(sha256('src/app/navigation.ts'), '77f7f2ebe50cd3a432048209a119d0bd0b55766009f70923e3be04c0c6ab2879');
   assert.equal(sha256('src/lib/supabase/client.ts'), '1105a65770beb2f4cc954c09ae901707859c16389d21872f2adb41208a4fa6cc');
 });

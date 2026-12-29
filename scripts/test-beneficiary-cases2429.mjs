@@ -18,10 +18,10 @@ const migrations = readdirSync('supabase/migrations').filter(name => name.endsWi
 
 const protectedHashes = {
   'src/app/routes.ts': 'b54c0da60b4acb4f7f1b84cb8a9b2d090583e790435402632b6a9c5b34c87879',
-  'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
+  'src/app/capabilityContract.ts': 'fc0782260aecb3a47aec41ae84932bb82f8bbb681d7a597b787e766e01b2758d',
   'src/app/navigation.ts': '77f7f2ebe50cd3a432048209a119d0bd0b55766009f70923e3be04c0c6ab2879',
-  'src/app/AppShell.tsx': '4ee4d0a5a670b72a6ffbdfa3eba0c60bf5467a6094f30018355e1c0dfe593d3d',
-  'src/features/projects/ProjectWorkspace.tsx': '7dec57949afafb4c74b0842031cb96ca1807991dac082afcc985d78341cf97ba',
+  'src/app/AppShell.tsx': 'f954cd1f81235118b745a5fdb2122fa099a19ac5537706524a47b6426b8304bc',
+  'src/features/projects/ProjectWorkspace.tsx': '2ee4215bfd9297057c3cdc7c0e4b2e1eeb3e4274c451768edbceddba9c151e4f',
   'src/lib/supabase/client.ts': '1105a65770beb2f4cc954c09ae901707859c16389d21872f2adb41208a4fa6cc',
   'src/lib/supabase/database.types.ts': 'e29703de0d84d0335ca185a20e155ff1d96d2558ac7e7a8e413b9c36c29a3761',
 };
