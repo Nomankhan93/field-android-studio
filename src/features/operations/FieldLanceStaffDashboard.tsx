@@ -26,6 +26,7 @@ import { Alert, MetricCard, StatusBadge, type SemanticTone } from "../../compone
 import styles from "./FieldLanceStaffDashboard.module.css";
 import {friendlyError} from "../../lib/observability";
 import {isMissingOperationsRpc} from "../../lib/operationsRedaction";
+import { dashboardScopeLabel, dashboardSections, hasDashboardSection } from "../dashboards/roleDashboardModel";
 
 
 type Tables = Database["public"]["Tables"];
@@ -98,9 +99,20 @@ export function FieldLanceStaffDashboard({
   const [assistance, setAssistance] = useState<Assistance[]>([]);
   const [financeQueue, setFinanceQueue] = useState<FinanceQueue | null>(null);
   const [financeReconciliation, setFinanceReconciliation] = useState<FinanceReconciliation | null>(null);
+  const [auditRecent, setAuditRecent] = useState<{ id: string; action: string; created_at: string }[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const sections = dashboardSections({
+    kind: "staff",
+    platformRole,
+    canReviewFieldWorkers,
+    canReviewOrganizations,
+    canManageSurveys,
+    canManageFinance,
+  });
+  const showPlatformHealth = hasDashboardSection(sections, "platform-health");
+  const showAuditRecent = hasDashboardSection(sections, "audit-recent");
   const analytics=useOperationalSummary(null,null,revision);
   const n=analytics.count;
 
@@ -148,6 +160,10 @@ export function FieldLanceStaffDashboard({
           : Promise.resolve({ data: [] as Assistance[], error: null }),
         canManageFinance ? call("admin_e_wallet_operations_queue", { p_status: null, p_provider: null, p_limit: 200 }) : Promise.resolve(null),
         canManageFinance ? call("admin_e_wallet_provider_reconciliation", { p_status: null, p_provider: null, p_limit: 200 }) : Promise.resolve(null),
+        // Metadata only: action + time, never event detail or actor identity.
+        showAuditRecent
+          ? db!.from("audit_events").select("id,action,created_at").order("created_at", { ascending: false }).limit(5)
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (!live) return;
       const issues: string[] = [];
@@ -175,6 +191,11 @@ export function FieldLanceStaffDashboard({
         if (reconciliation.status === "fulfilled") setFinanceReconciliation(reconciliation.value as FinanceReconciliation);
         else issues.push("provider reconciliation");
       }
+      if (showAuditRecent) {
+        const audit = results[11] as PromiseSettledResult<{ data: { id: string; action: string; created_at: string }[] | null; error: unknown }>;
+        if (audit.status === "fulfilled" && !audit.value.error) setAuditRecent(audit.value.data || []);
+        else { setAuditRecent(null); issues.push("recent audit metadata"); }
+      }
       if (issues.length) setError(`Some Staff Operations data could not be refreshed: ${[...new Set(issues)].join(", ")}. Existing workspace permissions remain authoritative.`);
     };
 
@@ -184,7 +205,7 @@ export function FieldLanceStaffDashboard({
       if (live) setLoading(false);
     });
     return () => { live = false; };
-  }, [canManageFinance, canManageSurveys, canReviewFieldWorkers, canReviewOrganizations, revision]);
+  }, [canManageFinance, canManageSurveys, canReviewFieldWorkers, canReviewOrganizations, showAuditRecent, revision]);
 
   const activeOrganizations = useMemo(() => organizations.filter((row) => row.status === "active"), [organizations]);
   const organizationReviewQueue = useMemo(() => organizationApplications.filter((row) => row.status === "submitted"), [organizationApplications]);
@@ -216,7 +237,9 @@ export function FieldLanceStaffDashboard({
               ? { eyebrow: "RECONCILIATION", title: `${financeReconciliation?.needs_review || 0} recent provider reconciliation item${financeReconciliation?.needs_review === 1 ? "" : "s"} need review`, copy: "Resolve provider ↔ payable ↔ finance drift without editing balances directly.", page: "Withdrawal operations", button: "Review reconciliation" }
               : canManageSurveys && (analytics.data?.due_cases||0)
                 ? { eyebrow: "CASE FOLLOW-UP", title: `${(analytics.data?.due_cases||0)} beneficiary case follow-up${(analytics.data?.due_cases||0) === 1 ? "" : "s"} are due`, copy: "Keep unresolved needs visible and route follow-up work through the existing case workspace.", page: "Beneficiary cases", button: "Open cases" }
-                : { eyebrow: "NETWORK STATUS", title: "No urgent queue is dominating Staff Operations", copy: "Use this workspace to monitor partners, Field Workers, projects, recruitment, delivery and finance while keeping decisions in their authoritative modules.", page: "Activity", button: "Review audit trail" };
+                : showPlatformHealth
+                  ? { eyebrow: "NETWORK STATUS", title: "No urgent queue is dominating Staff Operations", copy: "Use this workspace to monitor partners, Field Workers, projects, recruitment, delivery and finance while keeping decisions in their authoritative modules.", page: "Activity", button: "Review audit trail" }
+                  : { eyebrow: "YOUR QUEUE", title: "Your review queue is clear right now", copy: "New items for your capability area will appear here and in Task Center. Other queues stay with the staff roles that own them.", page: "Task Center", button: "Open Task Center" };
 
   const quickActions: Array<[string, string, string, LucideIcon]> = [];
   quickActions.push(["Task Center", "Tasks & escalations", "Cross-workspace SLA and overdue action", ClipboardList]);
@@ -233,7 +256,7 @@ export function FieldLanceStaffDashboard({
     quickActions.push(["Project funding", "Project finance", "Funding and reconciliation", CircleDollarSign]);
   }
   if (superAdmin) quickActions.push(["Accounts", "Accounts & roles", "Platform access administration", ShieldCheck]);
-  quickActions.push(["Activity", "Audit trail", "Recent accountable platform activity", Activity]);
+  if (showAuditRecent) quickActions.push(["Activity", "Audit trail", "Recent accountable platform activity", Activity]);
 
   if (analytics.loading) return <section className="panel" role="status">Loading accurate operational totals…</section>;
   if (analytics.error) return <section className="panel"><p className="notice error" role="alert">{analytics.error}</p><button onClick={()=>setRevision(v=>v+1)}>Retry dashboard</button></section>;
@@ -246,11 +269,13 @@ export function FieldLanceStaffDashboard({
     {error && <Alert tone="danger" title="Staff Operations refresh incomplete">{error}</Alert>}
 
     <div className="staff-ops-metric-grid" aria-label="FieldLance network metrics">
-      <Metric onClick={()=>onReport({kind:"organizations",status:"active"})} icon={<Building2 size={18} />} label="Active organizations" value={n("organizations","active")} detail={`${n("organizations")} organizations visible`} />
-      <Metric onClick={()=>onReport({kind:"projects",status:"active"})} icon={<BriefcaseBusiness size={18} />} label="Active projects" value={n("projects","active")} detail={`${n("projects")} projects visible`} />
-      {analytics.data?.allowed_kinds.includes("applications") && <Metric onClick={()=>onReport({kind:"applications",status:"__progress"})} icon={<Users size={18} />} label="Recruitment in progress" value={(n("applications","pending")+n("applications","shortlisted")+n("applications","selected"))} detail={`${n("assignments","offered")} offers · ${n("assignments","active")} active assignments`} />}
-      {analytics.data?.allowed_kinds.includes("responses") && <Metric onClick={()=>onReport({kind:"responses",status:"__review"})} icon={<ClipboardCheck size={18} />} label="Survey review queue" value={(n("responses","submitted")+n("responses","correction_required"))} detail={`${n("responses")} responses visible`} />}
-      {analytics.data?.allowed_kinds.includes("cases") && <Metric onClick={()=>onReport({kind:"cases",status:"__active"})} icon={<HeartHandshake size={18} />} label="Active cases" value={(n("cases")-n("cases","closed")-n("cases","cancelled"))} detail={`${(analytics.data?.due_cases||0)} follow-ups due`} />}
+      {showPlatformHealth && <Metric onClick={()=>onReport({kind:"organizations",status:"active"})} icon={<Building2 size={18} />} label="Active organizations" value={n("organizations","active")} detail={`${n("organizations")} organizations visible`} />}
+      {showPlatformHealth && <Metric onClick={()=>onReport({kind:"projects",status:"active"})} icon={<BriefcaseBusiness size={18} />} label="Active projects" value={n("projects","active")} detail={`${n("projects")} projects visible`} />}
+      {hasDashboardSection(sections, "organization-review-queue") && <Metric onClick={()=>onNavigate("NGO applications")} icon={<Building2 size={18} />} label="Organization reviews" value={n("organization_applications","submitted")} detail="Submitted applications awaiting review" />}
+      {hasDashboardSection(sections, "volunteer-review-queue") && <Metric onClick={()=>onNavigate("Volunteers")} icon={<UserCheck size={18} />} label="Field Worker reviews" value={n("profiles","pending")} detail="Profiles awaiting review" />}
+      {canManageSurveys && analytics.data?.allowed_kinds.includes("applications") && <Metric onClick={()=>onReport({kind:"applications",status:"__progress"})} icon={<Users size={18} />} label="Recruitment in progress" value={(n("applications","pending")+n("applications","shortlisted")+n("applications","selected"))} detail={`${n("assignments","offered")} offers · ${n("assignments","active")} active assignments`} />}
+      {canManageSurveys && analytics.data?.allowed_kinds.includes("responses") && <Metric onClick={()=>onReport({kind:"responses",status:"__review"})} icon={<ClipboardCheck size={18} />} label="Survey review queue" value={(n("responses","submitted")+n("responses","correction_required"))} detail={`${n("responses")} responses visible`} />}
+      {canManageSurveys && analytics.data?.allowed_kinds.includes("cases") && <Metric onClick={()=>onReport({kind:"cases",status:"__active"})} icon={<HeartHandshake size={18} />} label="Active cases" value={(n("cases")-n("cases","closed")-n("cases","cancelled"))} detail={`${(analytics.data?.due_cases||0)} follow-ups due`} />}
       {canManageFinance && <Metric onClick={()=>onNavigate("Withdrawal operations")} icon={<CircleDollarSign size={18} />} label="Finance attention" value={canManageFinance ? (analytics.data?.withdrawal_attention||0) : "—"} detail={canManageFinance ? "All withdrawals needing attention; reconciliation in Finance" : "Role-scoped finance access"} />}
     </div>
 
@@ -258,7 +283,7 @@ export function FieldLanceStaffDashboard({
 
     <div className="staff-ops-grid">
       {(canReviewOrganizations || canReviewFieldWorkers) && <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">GOVERNANCE QUEUES</span><h3>People & organizations</h3></div><ShieldCheck size={18} /></div>
-        <div className="staff-ops-fact-grid"><div><small>Organization reviews</small><strong>{canReviewOrganizations ? n("organization_applications","submitted") : "—"}</strong><span>Submitted Partner Organization applications</span></div><div><small>Field Worker reviews</small><strong>{canReviewFieldWorkers ? n("profiles","pending") : "—"}</strong><span>Profiles awaiting review</span></div></div>
+        <div className="staff-ops-fact-grid">{canReviewOrganizations && <div><small>Organization reviews</small><strong>{n("organization_applications","submitted")}</strong><span>Submitted Partner Organization applications</span></div>}{canReviewFieldWorkers && <div><small>Field Worker reviews</small><strong>{n("profiles","pending")}</strong><span>Profiles awaiting review</span></div>}</div>
         <div className="staff-ops-compact-list">
           {organizationReviewQueue.slice(0, 2).map((row) => <article key={row.id}><div><strong>{row.organization_name || "Organization application"}</strong><p>{row.representative_name || "Representative not recorded"} · {dateLabel(row.submitted_at)}</p></div><State value={row.status} /></article>)}
           {workerReviewQueue.slice(0, 2).map((row) => <article key={row.user_id}><div><strong>{"Field Worker profile"}</strong><p>Profile updated {dateLabel(row.updated_at)}</p></div><State value={row.status} /></article>)}
@@ -281,6 +306,30 @@ export function FieldLanceStaffDashboard({
           {!(canManageSurveys && ((n("responses","submitted")+n("responses","correction_required")) || (analytics.data?.due_cases||0))) && !(canManageFinance && (analytics.data?.withdrawal_attention||0)) && <Empty>No visible operational queue needs immediate attention.</Empty>}
         </div>
         <div className="staff-ops-card-actions">{canManageSurveys && <button className="secondary" onClick={() => onNavigate("Survey review")}>Survey review</button>}{canManageFinance && <button className="secondary" onClick={() => onNavigate("Withdrawal operations")}>Finance operations</button>}</div>
+      </section>}
+
+      {showPlatformHealth && <section className="staff-ops-card" aria-labelledby="staff-dashboard-health"><div className="staff-ops-card-heading"><div><span className="eyebrow">PLATFORM HEALTH</span><h3 id="staff-dashboard-health">Network totals</h3></div><Activity size={18} /></div>
+        <p>{dashboardScopeLabel("staff")} · exact server totals as of {analytics.data?.as_of ? new Date(analytics.data.as_of).toLocaleString() : "—"}.</p>
+        <div className="staff-ops-fact-grid">
+          <div><small>Active organizations</small><strong>{n("organizations","active")}</strong><span>{n("organizations")} visible</span></div>
+          <div><small>Active projects</small><strong>{n("projects","active")}</strong><span>{n("projects")} visible</span></div>
+          {analytics.data?.allowed_kinds.includes("profiles") && <div><small>Field Worker profiles</small><strong>{n("profiles")}</strong><span>{n("profiles","pending")} awaiting review</span></div>}
+          {analytics.data?.allowed_kinds.includes("organization_applications") && <div><small>Organization applications</small><strong>{n("organization_applications")}</strong><span>{n("organization_applications","submitted")} awaiting review</span></div>}
+          {analytics.data?.allowed_kinds.includes("responses") && <div><small>Survey responses</small><strong>{n("responses")}</strong><span>{n("responses","approved")} approved</span></div>}
+          {canManageFinance && <div><small>Finance attention</small><strong>{analytics.data?.withdrawal_attention || 0}</strong><span>Withdrawals needing attention</span></div>}
+        </div>
+        {platformRole === "auditor" && <p>Auditor view is metadata-only: totals and audit actions, with no identity, GPS or finance detail. Exact records stay behind the audited break-glass path.</p>}
+        <div className="staff-ops-card-actions"><button className="secondary" onClick={() => onNavigate("Reports & Analytics")}>Open reports</button></div>
+      </section>}
+
+      {showAuditRecent && <section className="staff-ops-card" aria-labelledby="staff-dashboard-audit"><div className="staff-ops-card-heading"><div><span className="eyebrow">AUDIT RECENT</span><h3 id="staff-dashboard-audit">Latest accountable actions</h3></div><ShieldCheck size={18} /></div>
+        <p>Metadata only — action and time. Event detail stays in the audit trail.</p>
+        <div className="staff-ops-compact-list">
+          {(auditRecent || []).map((row) => <article key={row.id}><div><strong>{human(row.action)}</strong><p>{new Date(row.created_at).toLocaleString()}</p></div></article>)}
+          {auditRecent !== null && !auditRecent.length && <Empty>No audit events visible to your role yet.</Empty>}
+          {auditRecent === null && <Empty>{loading ? "Loading recent audit metadata…" : "Recent audit metadata unavailable. Open the audit trail."}</Empty>}
+        </div>
+        <div className="staff-ops-card-actions"><button className="secondary" onClick={() => onNavigate("Activity")}>Open audit trail</button></div>
       </section>}
 
       <section className="staff-ops-card staff-ops-quick-access"><div className="staff-ops-card-heading"><div><span className="eyebrow">QUICK ACCESS</span><h3>FieldLance operations</h3></div><CheckCircle2 size={18} /></div><div className="staff-ops-action-grid">{quickActions.map(([page, title, description, Icon]) => <button key={page} onClick={() => onNavigate(page)}><Icon size={17} /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={13} /></button>)}</div></section>

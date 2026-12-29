@@ -702,6 +702,7 @@ scripts/test-recruitment-hardening2415.mjs
 scripts/test-recruitment-marketplace2424.mjs
 scripts/test-release-consistency.mjs
 scripts/test-release-controls2431hr1.mjs
+scripts/test-role-dashboards-step2.mjs
 scripts/test-role-screens-step1.mjs
 scripts/test-routing-domain24111.mjs
 scripts/test-security-advisor24110.mjs
@@ -779,6 +780,7 @@ src/features/cases/BeneficiaryCasesWorkspace.module.css
 src/features/cases/BeneficiaryCasesWorkspace.tsx
 src/features/cases/DelegatedCasesWorkspace.module.css
 src/features/cases/DelegatedCasesWorkspace.tsx
+src/features/dashboards/roleDashboardModel.ts
 src/features/finance/financialPresentation.ts
 src/features/finance/fundingRequest.ts
 src/features/finance/ProjectFundingWorkspace.module.css

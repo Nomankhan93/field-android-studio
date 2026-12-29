@@ -193,6 +193,7 @@ export function ProjectWorkspace({
       geographies={geographies}
       canManageProject={canManageProject}
       canManageFinance={canManageFinance}
+      projectRole={projectRole}
       allowedTabs={tabs.map((item) => item.id)}
       onOpenTab={openTab}
       onReport={selection=>{setReportSelection(selection);openTab("reports")}}

@@ -6,6 +6,7 @@ import type { Database } from "../../lib/supabase/database.types";
 import { geographyPath, type Geo } from "../geography/model";
 import { Badge, human } from "../../shared/ui/FormFields";
 import { fundingPresentation } from "../finance/financialPresentation";
+import { dashboardScopeLabel, dashboardSections, hasDashboardSection } from "../dashboards/roleDashboardModel";
 import styles from "./ProjectWorkspace.module.css";
 import {friendlyError} from "../../lib/observability";
 
@@ -34,6 +35,7 @@ export function ProjectOverview({
   geographies,
   canManageProject,
   canManageFinance,
+  projectRole = null,
   allowedTabs,
   onOpenTab,
   onReport,
@@ -42,6 +44,8 @@ export function ProjectOverview({
   geographies: Geo[];
   canManageProject: boolean;
   canManageFinance: boolean;
+  /** Project-scoped assignment role; focal persons/managers never see finance. */
+  projectRole?: string | null;
   allowedTabs: readonly string[];
   onReport: (selection:ReportSelection)=>void;
   onOpenTab: (tab: "team" | "recruitment" | "field-work" | "responses" | "cases" | "finance" | "governance" | "documents" | "activity") => void;
@@ -49,6 +53,11 @@ export function ProjectOverview({
   const [summary, setSummary] = useState<Summary>(empty);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const [delegatedCases, setDelegatedCases] = useState<{ total: number; dueToday: number; overdue: number } | null>(null);
+  const [projectTasks, setProjectTasks] = useState<{ open: number; overdue: number; capped: boolean } | null>(null);
+  const sections = dashboardSections({ kind: "project", projectRole, canManageProjectFinance: canManageFinance });
+  const showFinance = hasDashboardSection(sections, "finance");
+  const isAreaFocal = projectRole === "area_focal_person";
 
   useEffect(() => {
     let live = true;
@@ -82,7 +91,7 @@ export function ProjectOverview({
       }
 
       let funding: FundingAssurance | null = null;
-      if (canManageFinance) {
+      if (showFinance) {
         funding = await rpc("project_funding_assurance", { p_project: projectId, p_currency: project.data.compensation_currency }) as unknown as FundingAssurance;
       }
 
@@ -102,7 +111,39 @@ export function ProjectOverview({
       });
     })().catch((e) => live && setError(friendlyError(e))).finally(() => live && setBusy(false));
     return () => { live = false; };
-  }, [projectId, canManageProject, canManageFinance]);
+  }, [projectId, canManageProject, showFinance]);
+
+  // Step 2 focal sections. Each read is server-scoped (delegated case queue
+  // is redaction-tiered; the task queue only returns tasks this caller may
+  // read) and fails independently so one queue cannot blank the overview.
+  useEffect(() => {
+    let live = true;
+    setDelegatedCases(null);
+    setProjectTasks(null);
+    const call = rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<unknown>;
+    if (isAreaFocal) {
+      void call("my_delegated_case_queue", { p_view: "all", p_project: projectId, p_limit: 1 })
+        .then((result) => {
+          if (!live) return;
+          const summaryCounts = (result as { summary?: Record<string, number> })?.summary || {};
+          setDelegatedCases({
+            total: Number(summaryCounts.total || 0),
+            dueToday: Number(summaryCounts.due_today || 0),
+            overdue: Number(summaryCounts.overdue || 0),
+          });
+        })
+        .catch(() => { if (live) setDelegatedCases(null); });
+    }
+    void call("operational_task_queue", { p_view: "team", p_organization: null, p_project: projectId, p_limit: 200 })
+      .then((result) => {
+        if (!live) return;
+        const rows = ((result as { rows?: { status: string; overdue?: boolean }[] })?.rows || []);
+        const open = rows.filter((row) => ["open", "in_progress"].includes(row.status));
+        setProjectTasks({ open: open.length, overdue: open.filter((row) => row.overdue).length, capped: rows.length >= 200 });
+      })
+      .catch(() => { if (live) setProjectTasks(null); });
+    return () => { live = false; };
+  }, [projectId, isAreaFocal]);
 
   const project = summary.project;
   const completion = project?.target ? Math.min(100, Math.round((summary.approved / project.target) * 100)) : 0;
@@ -145,7 +186,7 @@ export function ProjectOverview({
           {canManageProject && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("field-work")}><MapPin/><span><small>Field assignments</small><strong>{summary.activeAssignments ?? 0}</strong><em>offered or active</em></span></button>}
           {canManageProject && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("recruitment")}><Users/><span><small>Recruitment</small><strong>{summary.applications ?? 0}</strong><em>{summary.openOpportunities ?? 0} open opportunities</em></span></button>}
           {canManageProject && <button type="button" className={styles.projectMetric} onClick={() => onReport({kind:"cases",status:"__active"})}><ClipboardCheck/><span><small>Open cases</small><strong>{summary.cases ?? 0}</strong><em>project-scoped impact work</em></span></button>}
-          {canManageFinance && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("finance")}><Coins/><span><small>Funding coverage</small><strong>{summary.funding ? fundingPresentation(summary.funding.funding_state).label : "Loading"}</strong><em>{summary.funding ? `${project.compensation_currency} ${Number(summary.funding.coverage_available || 0).toLocaleString()} free reserve · ${summary.funding.shortfall ? `${project.compensation_currency} ${Number(summary.funding.shortfall).toLocaleString()} shortfall` : "no current shortfall"}` : "Loading finance"}</em></span></button>}
+          {showFinance && <button type="button" className={styles.projectMetric} onClick={() => onOpenTab("finance")}><Coins/><span><small>Funding coverage</small><strong>{summary.funding ? fundingPresentation(summary.funding.funding_state).label : "Loading"}</strong><em>{summary.funding ? `${project.compensation_currency} ${Number(summary.funding.coverage_available || 0).toLocaleString()} free reserve · ${summary.funding.shortfall ? `${project.compensation_currency} ${Number(summary.funding.shortfall).toLocaleString()} shortfall` : "no current shortfall"}` : "Loading finance"}</em></span></button>}
         </div>
 
         {allowedTabs.includes(nextAction.tab) && <section className={styles.projectNextAction}>
@@ -155,6 +196,19 @@ export function ProjectOverview({
 
         <div className={styles.projectOverviewColumns}>
           <section className={styles.projectOverviewCard}><h3>Response health</h3><dl><div><dt>Approved</dt><dd>{summary.approved}</dd></div><div><dt>Pending review</dt><dd>{summary.submitted}</dd></div><div><dt>Correction required</dt><dd>{summary.correction}</dd></div><div><dt>Rejected</dt><dd>{summary.rejected}</dd></div></dl>{allowedTabs.includes("responses") && <button className="link" type="button" onClick={() => onOpenTab("responses")}>Open response queue →</button>}</section>
+          <section className={styles.projectOverviewCard} aria-labelledby="project-dashboard-tasks"><h3 id="project-dashboard-tasks">{isAreaFocal ? "Your area tasks & cases" : "Project tasks & cases"}</h3><p>{dashboardScopeLabel("project", project.title)}{projectRole ? ` · ${human(projectRole)}` : ""}. Counts are exact server totals for your scope.</p><dl>
+            <div><dt>Open project tasks</dt><dd>{projectTasks ? `${projectTasks.open}${projectTasks.capped ? "+" : ""}` : "—"}</dd></div>
+            <div><dt>Overdue tasks</dt><dd>{projectTasks ? projectTasks.overdue : "—"}</dd></div>
+            {isAreaFocal
+              ? <><div><dt>Delegated cases in your area</dt><dd>{delegatedCases ? delegatedCases.total : "—"}</dd></div><div><dt>Cases due today / overdue</dt><dd>{delegatedCases ? `${delegatedCases.dueToday} / ${delegatedCases.overdue}` : "—"}</dd></div></>
+              : <div><dt>Open cases</dt><dd>{summary.cases ?? "—"}</dd></div>}
+          </dl>{isAreaFocal && <p>Case details follow your redaction tier; finance stays with the organization.</p>}{!projectTasks && !busy && <p>Task totals unavailable — open Task Center for the current queue.</p>}</section>
+          <section className={styles.projectOverviewCard} aria-labelledby="project-dashboard-team"><h3 id="project-dashboard-team">Team in this project</h3><dl>
+            <div><dt>Project managers</dt><dd>{summary.staff.filter((row) => row.status === "active" && row.role === "project_manager").length}</dd></div>
+            <div><dt>Area focal persons</dt><dd>{summary.staff.filter((row) => row.status === "active" && row.role === "area_focal_person").length}</dd></div>
+            <div><dt>Other active staff</dt><dd>{summary.staff.filter((row) => row.status === "active" && !["project_manager", "area_focal_person"].includes(row.role)).length}</dd></div>
+            <div><dt>Survey progress</dt><dd>{summary.approved} approved · {summary.submitted} in review · {summary.correction} correction</dd></div>
+          </dl>{allowedTabs.includes("team") && <button className="link" type="button" onClick={() => onOpenTab("team")}>Open team roster →</button>}</section>
           <section className={styles.projectOverviewCard}><h3>Project controls</h3><dl><div><dt>Recruitment</dt><dd>{human(project.recruitment_status)}</dd></div><div><dt>Required Field Workers</dt><dd>{project.required_volunteers ?? "Not set"}</dd></div><div><dt>Governance</dt><dd>Policy v{project.governance_version}</dd></div><div><dt>Closure</dt><dd>{human(project.project_closure_state)}</dd></div></dl><div className={styles.projectCardLinks}>{allowedTabs.includes("governance") && <button className="link" type="button" onClick={() => onOpenTab("governance")}>Governance</button>}{allowedTabs.includes("documents") && <button className="link" type="button" onClick={() => onOpenTab("documents")}>Documents</button>}{canManageProject && allowedTabs.includes("activity") && <button className="link" type="button" onClick={() => onOpenTab("activity")}>Activity</button>}</div></section>
         </div>
       </>}

@@ -51,7 +51,10 @@ await ok('Organization dashboard reads existing authoritative operational source
     'organization_areas',
   ]) assert.match(dashboard, new RegExp(`from\\("${table}"\\)`));
   assert.doesNotMatch(dashboard, /\.insert\(|\.update\(|\.delete\(/);
-  assert.doesNotMatch(dashboard, /rpc\(/);
+  // Step 2: read-only aggregate RPCs only (team roster, finance journal
+  // totals). Any other RPC — especially a mutating one — fails here.
+  const rpcCalls = [...dashboard.matchAll(/rpc\("([a-z_]+)"/g)].map((match) => match[1]);
+  assert.deepEqual([...new Set(rpcCalls)].sort(), ['operational_report', 'organization_team']);
 });
 
 await ok('Organization Home exposes the recommended operational metrics', async () => {
