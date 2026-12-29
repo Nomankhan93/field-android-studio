@@ -224,10 +224,10 @@ Existing migration filenames are immutable historical ordering identifiers. New 
 - 20261013000940_survey_consent_ordering.sql
 
 ===== TEST / SOURCE INVENTORY =====
-Test scripts (scripts/test-*.mjs): 209
+Test scripts (scripts/test-*.mjs): 210
 TypeScript/TSX source files: 155
-Markdown docs: 449
-Inventory files (excluding local/build/temp/backup state): 1073
+Markdown docs: 450
+Inventory files (excluding local/build/temp/backup state): 1075
 
 ===== RELEASE COMMANDS =====
 npm run metadata:check

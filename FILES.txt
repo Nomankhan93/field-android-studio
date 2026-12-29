@@ -318,6 +318,7 @@ docs/UPGRADE-2.7.6.md
 docs/UPGRADE-2.7.md
 docs/UPGRADE-2.8.md
 docs/UPGRADE-2.9.md
+docs/USER-TYPES.md
 docs/VALIDATION-2.10.md
 docs/VALIDATION-2.11.1.md
 docs/VALIDATION-2.11.md
@@ -727,6 +728,7 @@ scripts/test-uiux-quick-wins.mjs
 scripts/test-upgrade-baselines-j1.mjs
 scripts/test-upgrade-control-j1.mjs
 scripts/test-upgrade-recovery2431h.mjs
+scripts/test-user-types-labels.mjs
 scripts/test-visual-system2196.mjs
 scripts/test-wallet-capability2417.mjs
 scripts/test-workflow-ui2111.mjs

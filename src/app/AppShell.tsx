@@ -1380,7 +1380,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
                 <h2>Organization memberships</h2>
                 <p>
                   Assign an existing registered account to an NGO. Membership
-                  does not automatically share the volunteer’s profile. To replace an NGO admin, assign the new admin first, then remove the previous membership access below. Removal suspends the membership and keeps its history. Separate survey assignments and platform roles are unchanged.
+                  does not automatically share the volunteer’s profile. To replace an Organization Admin, assign the new admin first, then remove the previous membership access below. Removal suspends the membership and keeps its history. Separate survey assignments and platform roles are unchanged.
                 </p>
                 {(!directories.memberships.loaded || !directories.accounts.loaded || !directories.organizations.loaded) && <p role="status">Membership directory not fully loaded. <button type="button" className="secondary" onClick={()=>void Promise.all([ensureOrganizationDirectory(),ensureMembershipDirectory(),ensureAccounts()])}>Retry directory</button></p>}
                 {directories.organizations.loaded && directories.accounts.loaded && <MembershipForm
