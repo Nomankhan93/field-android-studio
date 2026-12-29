@@ -60,7 +60,7 @@ await ok('staff create duplicate name/registration refused (normalized)',async()
 await ok('ngo_manager direct-create and status flip refused; contact edit allowed',async()=>{
   await as('manager');
   await assert.rejects(()=>call('save_organization',[null,{name:'Manager Made NGO',status:'active'}]),/cannot be created directly.*application/i);
-  const cur=await one('select * from public.organizations where id=$1',[sindhOrg]);
+  const cur=await one('select id,name,registration_number,status,settings_version from public.organizations where id=$1',[sindhOrg]);
   await assert.rejects(()=>call('save_organization',[sindhOrg,{name:cur.name,registration_number:cur.registration_number,status:'suspended'}]),/status cannot be changed by an NGO manager/i);
   await assert.rejects(()=>call('save_organization',[sindhOrg,{name:'Renamed By Manager',registration_number:cur.registration_number,status:'active'}]),/identity change request/i);
   await call('save_organization',[sindhOrg,{name:cur.name,registration_number:cur.registration_number,contact_person:'Manager Contact',status:'active'}]);
@@ -122,19 +122,19 @@ await ok('focal/collection area outside operating areas refused on legacy out-of
 
 await ok('rename without review refused; identity request pending then approved applies + audits',async()=>{
   await as('ngo');
-  let org=await one('select * from public.organizations where id=$1',[sindhOrg]);
+  let org=await one('select id,name,registration_number,status,settings_version from public.organizations where id=$1',[sindhOrg]);
   await assert.rejects(()=>call('save_organization_settings',[sindhOrg,{name:'Sindh Relief Renamed',registration_number:org.registration_number},org.settings_version]),/cannot be changed directly after approval/i);
   // Contact-only save with current identity still works.
   await call('save_organization_settings',[sindhOrg,{name:org.name,registration_number:org.registration_number,contact_person:'New Contact'},org.settings_version]);
   const req=await call('request_organization_identity_change',[sindhOrg,'Sindh Relief Renamed',org.registration_number,'Registered name corrected with registrar']);
-  org=await one('select * from public.organizations where id=$1',[sindhOrg]);
+  org=await one('select id,name,registration_number,status,settings_version from public.organizations where id=$1',[sindhOrg]);
   assert.equal(org.name,'Sindh Relief Foundation'); // not applied yet
   await assert.rejects(()=>call('request_organization_identity_change',[sindhOrg,'Another Name',org.registration_number,'Second pending request reason']),/already pending/i);
   // Requester/member cannot self-review; manager (platform) can.
   await assert.rejects(()=>call('review_organization_identity_change',[req,'approved','Looks correct to me',1]),/permission|own/i);
   await as('manager');
   await call('review_organization_identity_change',[req,'approved','Registrar evidence verified',1]);
-  org=await one('select * from public.organizations where id=$1',[sindhOrg]);
+  org=await one('select id,name,registration_number,status,settings_version from public.organizations where id=$1',[sindhOrg]);
   assert.equal(org.name,'Sindh Relief Renamed');
   const audit=await rows("select action from public.audit_events where organization_id=$1 and action like 'organization_identity_change%' order by id",[sindhOrg]);
   assert.deepEqual(audit.map(r=>r.action),['organization_identity_change_requested','organization_identity_change_reviewed']);
@@ -182,7 +182,7 @@ await ok('approval refuses duplicate created after submit; clean application app
   await assert.rejects(()=>call('review_partner_ngo_application',[appId,'approved','Approving now.',row.version]),/already exists/i);
   // Remove the blocker (inactive) and approval succeeds.
   await as('super');
-  const blocker=await one("select * from public.organizations where name='Fresh Identity NGO'");
+  const blocker=await one("select id,name,registration_number,status from public.organizations where name='Fresh Identity NGO'");
   await call('save_organization',[blocker.id,{name:blocker.name,registration_number:blocker.registration_number,status:'inactive'}]);
   await as('manager');
   row=await one('select version from public.partner_ngo_applications where id=$1',[appId]);

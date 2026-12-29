@@ -27,6 +27,7 @@ import styles from "./FieldLanceStaffDashboard.module.css";
 import {friendlyError} from "../../lib/observability";
 import {isMissingOperationsRpc} from "../../lib/operationsRedaction";
 import { dashboardScopeLabel, dashboardSections, hasDashboardSection } from "../dashboards/roleDashboardModel";
+import { ORGANIZATION_DIRECTORY_COLUMNS } from "../../lib/organizationContact";
 
 
 type Tables = Database["public"]["Tables"];
@@ -124,7 +125,7 @@ export function FieldLanceStaffDashboard({
     const run = async () => {
       const results = await Promise.allSettled([
         canReviewOrganizations
-          ? db!.from("organizations").select("*").order("created_at", { ascending: false }).limit(8)
+          ? db!.from("organizations").select(ORGANIZATION_DIRECTORY_COLUMNS).order("created_at", { ascending: false }).limit(8)
           : Promise.resolve({ data: [] as Organization[], error: null }),
         canReviewOrganizations
           ? db!.from("partner_ngo_applications").select("*").order("submitted_at", { ascending: false, nullsFirst: false }).limit(8)

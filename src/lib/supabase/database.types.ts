@@ -6958,6 +6958,9 @@ p_request: string | null;
 organization_area_compliance: { Args: {
 p_org: string | null;
 }; Returns: Json };
+organization_contact_detail: { Args: {
+p_org: string | null;
+}; Returns: Json };
 organization_document_download_path: { Args: {
 p_id: string | null;
 }; Returns: string };

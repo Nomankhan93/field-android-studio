@@ -41,8 +41,8 @@ try {
  console.log('PostgreSQL:',sql('show server_version;'));
  sql(schemaBootstrapSql);
  const migrations=readdirSync('supabase/migrations').filter(n=>n.endsWith('.sql')).sort();
- assert.equal(migrations.length,123);
- assert.deepEqual(migrations.slice(-5),['20261013000900_profile_privacy_projection.sql','20261013000910_sharing_retirement_real_id_server_gate.sql','20261013000920_assistance_integrity.sql','20261013000930_operations_redaction.sql','20261013000940_survey_consent_ordering.sql']);
+ assert.equal(migrations.length,124);
+ assert.deepEqual(migrations.slice(-6),['20261013000900_profile_privacy_projection.sql','20261013000910_sharing_retirement_real_id_server_gate.sql','20261013000920_assistance_integrity.sql','20261013000930_operations_redaction.sql','20261013000940_survey_consent_ordering.sql','20261013000950_server_authority_step3.sql']);
  for(const file of migrations)sql(readFileSync('supabase/migrations/'+file,'utf8'));
  console.log('Candidate migrations applied:',migrations.length);
  for(const name of ['payable_prefix_fits_f01(integer[],integer[])','payable_interval_f01(date[],date)','payable_terms_match_f01(public.work_payable_units,public.work_assignments,integer,boolean)','validate_payable_admission_f01(uuid,uuid,numeric)']){

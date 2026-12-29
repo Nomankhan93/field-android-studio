@@ -180,6 +180,7 @@
 ./docs/RELEASE-CHECKLIST.md
 ./docs/RESERVATION-CONCURRENCY-PROTOCOL-2.43.1-B.md
 ./docs/SECURITY-ADVISOR-2.41.10.md
+./docs/SERVER-AUTHORITY-STEP3.md
 ./docs/SETUP-WSL.md
 ./docs/SHARING-REALID-GATE-00910.md
 ./docs/SQL-AUDIT-2.41.7.md
@@ -720,6 +721,7 @@
 ./scripts/test-routing-domain24111.mjs
 ./scripts/test-security-advisor24110.mjs
 ./scripts/test-security-baseline245.mjs
+./scripts/test-server-authority-step3.mjs
 ./scripts/test-session-revocation245.mjs
 ./scripts/test-sharing-realid-gate-00910.mjs
 ./scripts/test-shell-quick-wins.mjs
@@ -979,6 +981,7 @@
 ./src/lib/mfaStepUp.ts
 ./src/lib/observability.ts
 ./src/lib/operationsRedaction.ts
+./src/lib/organizationContact.ts
 ./src/lib/organizationIdentity.ts
 ./src/lib/sessionRevocation.ts
 ./src/lib/supabase
@@ -1122,6 +1125,7 @@
 ./supabase/migrations/20261013000920_assistance_integrity.sql
 ./supabase/migrations/20261013000930_operations_redaction.sql
 ./supabase/migrations/20261013000940_survey_consent_ordering.sql
+./supabase/migrations/20261013000950_server_authority_step3.sql
 ./supabase/snippets
 ./supabase/snippets/.gitkeep
 ./tsconfig.json
