@@ -702,6 +702,7 @@ scripts/test-recruitment-hardening2415.mjs
 scripts/test-recruitment-marketplace2424.mjs
 scripts/test-release-consistency.mjs
 scripts/test-release-controls2431hr1.mjs
+scripts/test-role-screens-step1.mjs
 scripts/test-routing-domain24111.mjs
 scripts/test-security-advisor24110.mjs
 scripts/test-security-baseline245.mjs

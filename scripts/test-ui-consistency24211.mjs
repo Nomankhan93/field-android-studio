@@ -49,7 +49,7 @@ ok('2.42.11 UI contract remains registered under later integrity releases', () =
 ok('routing capability navigation and protected field contracts remain byte-identical', () => {
   const expected = {
     'src/app/routes.ts': '6ffd31edfaf0d2f459a30a643e4240cc73b8aa954c4a4383827aebc1e8f1d672', // shell quick wins: Notifications routes in onboarding/access (2026-12-28)
-    'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
+    'src/app/capabilityContract.ts': 'fc0782260aecb3a47aec41ae84932bb82f8bbb681d7a597b787e766e01b2758d',
     'src/app/navigation.ts': '7f6730d5dc52be0478e0743d8c4b8c0d1c9f67288185e4ee17e402af519b8e6c', // typed Page union refactor (2026-12-28); labels/groups/mobile/preference behavior equivalence-tested, routing/capability content unchanged
     'src/features/surveys/SurveyForm.tsx': 'a5e19b08a30c44c11eb921fb783eb77d1508eea94b62edb3c1a395c4b90d16ce', // uiux quick wins: friendly-error routing (2026-12-27), consent ordering 00940: consent_captured_at stamp at submit (2026-12-28)
     'src/features/surveys/offlineSurveyStore.ts': '7eda717cd8e565904756a0c87db7472bfaf656e046d6766d7d278c7809985164', // shell quick wins + consent ordering 00940; dead-letter/SW package: bounded attempts, permanent classification, discard audit, persist-on-enqueue (2026-12-28)

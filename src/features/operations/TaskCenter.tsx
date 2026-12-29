@@ -20,6 +20,7 @@ type TaskRow = {
   organization_id: string | null;
   project_id: string | null;
   assigned_to: string | null;
+  created_by?: string | null;
   assigned_role: string | null;
   priority: "low" | "normal" | "high" | "urgent";
   status: "open" | "in_progress" | "completed" | "cancelled";
@@ -45,13 +46,18 @@ type Props = {
   projectId?: string | null;
   onNavigate: (page: string) => void;
   canCreate: boolean;
+  /** Pages authorized in this workspace; source links outside it are hidden. */
+  allowedPages?: readonly string[];
+  currentUserId?: string;
+  /** Auditor: server task access is read-only except own assigned/created tasks. */
+  readOnlyUnlessOwn?: boolean;
   initialTaskId?: string | null;
 };
 
 const dateTime = (value: string) => new Intl.DateTimeFormat("en-PK", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value));
 const priorityOrder: Record<TaskRow["priority"], number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 
-export function TaskCenter({ mode, organizationId = null, projectId = null, onNavigate, canCreate, initialTaskId = null }: Props) {
+export function TaskCenter({ mode, organizationId = null, projectId = null, onNavigate, canCreate, allowedPages, currentUserId, readOnlyUnlessOwn = false, initialTaskId = null }: Props) {
   const [view, setView] = useState<View>(mode === "personal" ? "mine" : "team");
   const [rows, setRows] = useState<TaskRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,6 +121,9 @@ export function TaskCenter({ mode, organizationId = null, projectId = null, onNa
     return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
   }), [rows, initialTaskId]);
   const displayRows = linkedTask && linkedTask.id === initialTaskId ? [linkedTask, ...ordered] : ordered;
+
+  const canActOnTask = (task: TaskRow) => !readOnlyUnlessOwn || task.assigned_to === currentUserId || task.created_by === currentUserId;
+  const canOpenSource = (task: TaskRow) => task.source_page !== "Task Center" && (!allowedPages || allowedPages.includes(task.source_page));
 
   const act = async (task: TaskRow, action: string) => {
     setBusy(task.id + action);
@@ -222,11 +231,11 @@ export function TaskCenter({ mode, organizationId = null, projectId = null, onNa
           <Meta icon={<ClipboardList size={14} />} label="Project" value={task.project_title || "—"} />
         </div>
         <div className={styles.taskCenterCardActions}>
-          {task.source_page !== "Task Center" && <button className="secondary" onClick={() => onNavigate(task.source_page)}>Open source <ArrowRight size={13} /></button>}
-          {!task.assigned_to && ["open", "in_progress"].includes(task.status) && <button className="secondary" disabled={Boolean(busy)} onClick={() => void act(task, "assign_to_me")}>Assign to me</button>}
-          {task.status === "open" && <button className="secondary" disabled={Boolean(busy)} onClick={() => void act(task, "start")}>Start</button>}
-          {["open", "in_progress"].includes(task.status) && <button className="primary" disabled={Boolean(busy)} onClick={() => void act(task, "complete")}><CheckCircle2 size={14} /> Complete task</button>}
-          {task.status === "completed" && mode !== "personal" && <button className="secondary" disabled={Boolean(busy)} onClick={() => void act(task, "reopen")}>Reopen</button>}
+          {canOpenSource(task) && <button className="secondary" onClick={() => onNavigate(task.source_page)}>Open source <ArrowRight size={13} /></button>}
+          {canActOnTask(task) && !task.assigned_to && ["open", "in_progress"].includes(task.status) && <button className="secondary" disabled={Boolean(busy)} onClick={() => void act(task, "assign_to_me")}>Assign to me</button>}
+          {canActOnTask(task) && task.status === "open" && <button className="secondary" disabled={Boolean(busy)} onClick={() => void act(task, "start")}>Start</button>}
+          {canActOnTask(task) && ["open", "in_progress"].includes(task.status) && <button className="primary" disabled={Boolean(busy)} onClick={() => void act(task, "complete")}><CheckCircle2 size={14} /> Complete task</button>}
+          {canActOnTask(task) && task.status === "completed" && mode !== "personal" && <button className="secondary" disabled={Boolean(busy)} onClick={() => void act(task, "reopen")}>Reopen</button>}
         </div>
       </article>)}
       {!loading && !error && !displayRows.length && <div className={styles.taskCenterEmpty}><CheckCircle2 size={24} /><h3>{mode==="personal"&&view==="mine"?"No active tasks":"No tasks in this view"}</h3><p>{mode==="personal"?(view==="mine"?"You’re all caught up. New tasks will appear here when you need to act.":"No tasks match this view."):"When an authorized workflow needs action, FieldLance will surface it here with its SLA and source link."}</p></div>}

@@ -26,7 +26,7 @@ await ok('route implementation is byte-identical to the 2.41.20 baseline', async
 });
 
 await ok('capability contract is byte-identical to the 2.41.20 baseline', async () => {
-  assert.equal(sha256('src/app/capabilityContract.ts'), '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62');
+  assert.equal(sha256('src/app/capabilityContract.ts'), 'fc0782260aecb3a47aec41ae84932bb82f8bbb681d7a597b787e766e01b2758d');
 });
 
 await ok('navigation grouping changes presentation only', async () => {

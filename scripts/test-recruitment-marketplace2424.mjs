@@ -24,7 +24,7 @@ const expectedHashes = {
   'src/features/projects/ProjectTeamWorkspace.tsx': '043658f9147c46365e308a22609d0947d38a9cf7d07cd272b3810ef16faa53fc',
   'src/features/projects/projectNavigation.ts': '4108763147b73ad7ddd969711d6b270270941cabfffca7c83c9da512b51104b7',
   'src/features/volunteers/Directory.tsx': 'ae5c781a37e84a2752fccfdb4f94e0753605fef089d0fdc2ed546d78b4e037b9',
-  'src/app/capabilityContract.ts': '05ac924820b40484141eb6915f9e9f42de17e93175c279463e531a33e5ba2d62',
+  'src/app/capabilityContract.ts': 'fc0782260aecb3a47aec41ae84932bb82f8bbb681d7a597b787e766e01b2758d',
   'src/app/routes.ts': 'b54c0da60b4acb4f7f1b84cb8a9b2d090583e790435402632b6a9c5b34c87879',
   'src/lib/supabase/client.ts': '1105a65770beb2f4cc954c09ae901707859c16389d21872f2adb41208a4fa6cc',
   'src/lib/supabase/database.types.ts': 'e29703de0d84d0335ca185a20e155ff1d96d2558ac7e7a8e413b9c36c29a3761',

@@ -8,9 +8,13 @@ type Event = Database["public"]["Tables"]["independent_verification_events"]["Ro
 type Kind = "organization"|"volunteer"|"beneficiary";
 const kinds:Kind[]=["organization","volunteer","beneficiary"];
 const labels={organization:"Organization verification",volunteer:"Field Worker verification",beneficiary:"Beneficiary identity"};
-export function VerificationWorkspace({userId,managers}:{userId:string;managers:Record<Kind,boolean>}) {
+export function VerificationWorkspace({userId,managers,selfRequestKinds=["volunteer"]}:{userId:string;managers:Record<Kind,boolean>;selfRequestKinds?:Kind[]}) {
+ // Kind tabs follow capability: a manager kind, or a kind the caller may
+ // request for themselves (own Field Worker verification; own organization
+ // from Organization Settings). Other kinds are hidden, not just refused.
+ const visibleKinds=kinds.filter(k=>managers[k]||selfRequestKinds.includes(k));
  const [query,setQuery]=useState("");
- const [kind,setKind]=useState<Kind>("volunteer");
+ const [kind,setKind]=useState<Kind>(visibleKinds[0]||"volunteer");
  const [rows,setRows]=useState<Case[]>([]),[subjects,setSubjects]=useState<{id:string;label:string}[]>([]);
  const [offset,setOffset]=useState(0),[more,setMore]=useState(false),[revision,setRevision]=useState(0);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
@@ -23,7 +27,7 @@ export function VerificationWorkspace({userId,managers}:{userId:string;managers:
  function review(e:FormEvent<HTMLFormElement>,c:Case){e.preventDefault();const f=new FormData(e.currentTarget);if(f.get("ack")!=="on")return;const expiry=String(f.get("expiry")||"");void act(()=>rpc("review_independent_verification",{p_id:c.id,p_decision:String(f.get("decision")),p_method:String(f.get("method")||"document_review"),p_note:String(f.get("note")),p_expires:expiry?new Date(expiry+"T23:59:59Z").toISOString():new Date().toISOString(),p_version:c.version}));}
  async function history(id:string){try{const r=await db!.from("independent_verification_events").select("*").eq("verification_id",id).order("id",{ascending:false}).limit(50);if(r.error)throw r.error;setEvents(x=>({...x,[id]:r.data||[]}))}catch(e){setError(friendlyError(e))}}
  return <section className="panel detail"><h1>Independent verification</h1><p>Record a separate evidence review for NGO registration or identity. Publishing a profile, approving a survey or activating an NGO does not verify it. A different authorized reviewer must assess the request.</p>
- <nav className="document-actions" aria-label="Verification category">{kinds.map(k=><button key={k} className="secondary" disabled={busy} aria-pressed={kind===k} onClick={()=>{setKind(k);setQuery("");setOffset(0);setMessage("")}}>{labels[k]}</button>)}</nav>
+ <nav className="document-actions" aria-label="Verification category">{visibleKinds.map(k=><button key={k} className="secondary" disabled={busy} aria-pressed={kind===k} onClick={()=>{setKind(k);setQuery("");setOffset(0);setMessage("")}}>{labels[k]}</button>)}</nav>
  {error&&<p role="alert" className="error-text">{error}</p>}{message&&<p role="status">{message}</p>}{busy&&<p role="status">Loading…</p>}
  <details><summary>Request {labels[kind].toLowerCase()} verification</summary><p>Use an existing private document or offline evidence reference. Do not paste identity numbers, document contents, credentials or public document links here. Reviewers must inspect the evidence through an authorized channel.</p>
  <form onSubmit={e=>{e.preventDefault();setQuery(String(new FormData(e.currentTarget).get("query")||""));}}><label className="field">Find a permitted subject (up to 25 results)<input name="query" maxLength={200}/></label><button className="secondary" disabled={busy}>Find subject</button></form>

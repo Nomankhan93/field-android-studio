@@ -111,14 +111,18 @@ export function FieldLanceStaffDashboard({
 
     const run = async () => {
       const results = await Promise.allSettled([
-        db!.from("organizations").select("*").order("created_at", { ascending: false }).limit(8),
+        canReviewOrganizations
+          ? db!.from("organizations").select("*").order("created_at", { ascending: false }).limit(8)
+          : Promise.resolve({ data: [] as Organization[], error: null }),
         canReviewOrganizations
           ? db!.from("partner_ngo_applications").select("*").order("submitted_at", { ascending: false, nullsFirst: false }).limit(8)
           : Promise.resolve({ data: [] as OrganizationApplication[], error: null }),
         canReviewFieldWorkers
           ? db!.from("volunteer_profiles").select("user_id,status,geography_id,version,updated_at").order("updated_at", { ascending: false }).limit(8)
           : Promise.resolve({ data: [] as VolunteerProfile[], error: null }),
-        db!.from("survey_projects").select("*").order("created_at", { ascending: false }).limit(8),
+        canManageSurveys
+          ? db!.from("survey_projects").select("*").order("created_at", { ascending: false }).limit(8)
+          : Promise.resolve({ data: [] as Project[], error: null }),
         canManageSurveys
           ? db!.from("work_applications").select("*").order("created_at", { ascending: false }).limit(8)
           : Promise.resolve({ data: [] as WorkApplication[], error: null }),
@@ -218,7 +222,7 @@ export function FieldLanceStaffDashboard({
   quickActions.push(["Task Center", "Tasks & escalations", "Cross-workspace SLA and overdue action", ClipboardList]);
   if (canReviewOrganizations) quickActions.push(["NGO applications", "Organization approvals", "Review onboarding and evidence", Building2]);
   if (canReviewFieldWorkers) quickActions.push(["Volunteers", "Field Worker review", "Profiles, evidence and verification", UserCheck]);
-  quickActions.push(["Survey projects", "Project network", "Projects across active organizations", BriefcaseBusiness]);
+  if (canManageSurveys) quickActions.push(["Survey projects", "Project network", "Projects across active organizations", BriefcaseBusiness]);
   if (canManageSurveys) {
     quickActions.push(["Workforce marketplace", "Recruitment oversight", "Applications, offers and assignments", Users]);
     quickActions.push(["Survey review", "Survey review queue", "Survey work requiring review", ClipboardCheck]);
@@ -253,23 +257,23 @@ export function FieldLanceStaffDashboard({
     <section className="staff-ops-next-action"><div><span className="eyebrow">{nextAction.eyebrow}</span><h3>{nextAction.title}</h3><p>{nextAction.copy}</p></div><button className="primary" onClick={() => onNavigate(nextAction.page)}>{nextAction.button} <ArrowRight size={14} /></button></section>
 
     <div className="staff-ops-grid">
-      <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">GOVERNANCE QUEUES</span><h3>People & organizations</h3></div><ShieldCheck size={18} /></div>
+      {(canReviewOrganizations || canReviewFieldWorkers) && <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">GOVERNANCE QUEUES</span><h3>People & organizations</h3></div><ShieldCheck size={18} /></div>
         <div className="staff-ops-fact-grid"><div><small>Organization reviews</small><strong>{canReviewOrganizations ? n("organization_applications","submitted") : "—"}</strong><span>Submitted Partner Organization applications</span></div><div><small>Field Worker reviews</small><strong>{canReviewFieldWorkers ? n("profiles","pending") : "—"}</strong><span>Profiles awaiting review</span></div></div>
         <div className="staff-ops-compact-list">
           {organizationReviewQueue.slice(0, 2).map((row) => <article key={row.id}><div><strong>{row.organization_name || "Organization application"}</strong><p>{row.representative_name || "Representative not recorded"} · {dateLabel(row.submitted_at)}</p></div><State value={row.status} /></article>)}
           {workerReviewQueue.slice(0, 2).map((row) => <article key={row.user_id}><div><strong>{"Field Worker profile"}</strong><p>Profile updated {dateLabel(row.updated_at)}</p></div><State value={row.status} /></article>)}
           {!n("organization_applications","submitted") && !n("profiles","pending") && <Empty>No visible governance review queue.</Empty>}
         </div>
-        <div className="staff-ops-card-actions">{canReviewOrganizations && <button className="secondary" onClick={() => onNavigate("NGO applications")}>Organization applications</button>}{canReviewFieldWorkers && <button className="secondary" onClick={() => onNavigate("Volunteers")}>Field Workers</button>}</div>
-      </section>
+        <div className="staff-ops-card-actions">{canReviewOrganizations && <button className="secondary" onClick={() => onNavigate("NGO applications")}>Organization applications</button>}{canReviewOrganizations && <button className="secondary" onClick={() => onNavigate("Partner NGOs")}>Organizations</button>}{canReviewFieldWorkers && <button className="secondary" onClick={() => onNavigate("Volunteers")}>Field Workers</button>}</div>
+      </section>}
 
-      <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">DELIVERY NETWORK</span><h3>Projects & field delivery</h3></div><BriefcaseBusiness size={18} /></div>
+      {canManageSurveys && <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">DELIVERY NETWORK</span><h3>Projects & field delivery</h3></div><BriefcaseBusiness size={18} /></div>
         <div className="staff-ops-fact-grid"><div><small>Active assignments</small><strong>{canManageSurveys ? n("assignments","active") : "—"}</strong><span>Accepted Field Worker assignments</span></div><div><small>Assistance recorded</small><strong>{canManageSurveys ? n("assistance","recorded") : "—"}</strong><span>Delivered assistance entries visible</span></div></div>
         <div className="staff-ops-compact-list">{projects.slice(0, 4).map((row) => <article key={row.id}><div><strong>{row.title}</strong><p>Organization {row.organization_id.slice(0, 8)} · target {row.target}</p></div><State value={row.status} /></article>)}{!n("projects") && <Empty>No projects visible in this Staff role.</Empty>}</div>
-        <div className="staff-ops-card-actions"><button className="secondary" onClick={() => onNavigate("Survey projects")}>Projects</button>{canManageSurveys && <button className="secondary" onClick={() => onNavigate("Workforce marketplace")}>Recruitment</button>}</div>
-      </section>
+        <div className="staff-ops-card-actions"><button className="secondary" onClick={() => onNavigate("Survey projects")}>Projects</button><button className="secondary" onClick={() => onNavigate("Workforce marketplace")}>Recruitment</button></div>
+      </section>}
 
-      <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">OPERATIONS PRESSURE</span><h3>Recent queues needing attention</h3></div><FileCheck2 size={18} /></div>
+      {(canManageSurveys || canManageFinance) && <section className="staff-ops-card"><div className="staff-ops-card-heading"><div><span className="eyebrow">OPERATIONS PRESSURE</span><h3>Recent queues needing attention</h3></div><FileCheck2 size={18} /></div>
         <div className="staff-ops-compact-list">
           {canManageSurveys && surveyReviewQueue.slice(0, 2).map((row) => <article key={row.id}><div><strong>Survey response {row.id.slice(0, 8)}</strong><p>Project {row.project_id.slice(0, 8)} · {dateLabel(row.updated_at)}</p></div><State value={row.status} /></article>)}
           {canManageSurveys && overdueCases.slice(0, 2).map((row) => <article key={row.id}><div><strong>{row.title || `CASE-${row.case_no ?? ''} (details withheld)`}</strong><p>Follow-up due {dateLabel(row.follow_up_on)}</p></div><State value={row.status} /></article>)}
@@ -277,7 +281,7 @@ export function FieldLanceStaffDashboard({
           {!(canManageSurveys && ((n("responses","submitted")+n("responses","correction_required")) || (analytics.data?.due_cases||0))) && !(canManageFinance && (analytics.data?.withdrawal_attention||0)) && <Empty>No visible operational queue needs immediate attention.</Empty>}
         </div>
         <div className="staff-ops-card-actions">{canManageSurveys && <button className="secondary" onClick={() => onNavigate("Survey review")}>Survey review</button>}{canManageFinance && <button className="secondary" onClick={() => onNavigate("Withdrawal operations")}>Finance operations</button>}</div>
-      </section>
+      </section>}
 
       <section className="staff-ops-card staff-ops-quick-access"><div className="staff-ops-card-heading"><div><span className="eyebrow">QUICK ACCESS</span><h3>FieldLance operations</h3></div><CheckCircle2 size={18} /></div><div className="staff-ops-action-grid">{quickActions.map(([page, title, description, Icon]) => <button key={page} onClick={() => onNavigate(page)}><Icon size={17} /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={13} /></button>)}</div></section>
     </div>

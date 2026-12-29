@@ -143,10 +143,21 @@ export function getAuthorizedNavigationPages(input: {
     return pages;
   }
 
+  // Step 1 role-based screens: every staff page is capability-matched.
+  // Reports/Overview/Task Center/Notifications/Activity stay for all staff
+  // roles because the server scopes them per role (operational_report
+  // allowed_kinds, can_read_operational_task, own notifications, scoped
+  // audit_read). Partner NGOs needs organization review, Survey projects
+  // needs survey management, and Verification needs a verification-manager
+  // capability for at least one subject kind — so the auditor (and each
+  // specialist outside their own area) no longer sees them.
   const pages = ['Reports & Analytics', 'Overview', 'Task Center'];
   if (input.capabilities.reviewFieldWorkers) pages.push('Volunteers', 'Reputation & Certificates');
-  if (input.capabilities.reviewOrganizations) pages.push('NGO applications', 'Organization Settings');
-  pages.push('Partner NGOs', 'Survey projects', 'Verification');
+  if (input.capabilities.reviewOrganizations) pages.push('NGO applications', 'Organization Settings', 'Partner NGOs');
+  if (input.capabilities.manageSurveys) pages.push('Survey projects');
+  if (input.capabilities.reviewFieldWorkers || input.capabilities.reviewOrganizations || input.capabilities.manageSurveys) {
+    pages.push('Verification');
+  }
   if (input.capabilities.manageSurveys) {
     pages.push(
       'Survey review',
@@ -168,4 +179,47 @@ export function getAuthorizedNavigationPages(input: {
   if (input.capabilities.manageGeography) pages.push('Geography');
   pages.push('Notifications', 'Activity');
   return pages;
+}
+
+export type ProjectWorkspaceTabId =
+  | 'reports' | 'overview' | 'team' | 'recruitment' | 'field-work' | 'map'
+  | 'responses' | 'cases' | 'finance' | 'governance' | 'documents' | 'activity';
+
+/**
+ * Whether this workspace may open a project workspace at all. Mirrors the
+ * server relationship model: an organization workspace (ngo_admin of the
+ * project's organization, re-checked by the scoped project query), Platform
+ * Survey Ops / admin / super_admin (can_manage_surveys), or an active
+ * project-scoped assignment. Other staff roles (auditor, Field Worker
+ * review, Organization review) have no project relationship in the staff
+ * workspace and cannot deep-link into one; a multi-hat account uses the
+ * workspace that carries the relationship.
+ */
+export function hasProjectWorkspaceAccess(input: {
+  organizationWorkspace: boolean;
+  projectWorkspace: boolean;
+  capabilities: CapabilityContract;
+}): boolean {
+  return input.organizationWorkspace || input.projectWorkspace || input.capabilities.manageSurveys;
+}
+
+/**
+ * Project tabs for the caller's relationship to this project. Read tabs
+ * (overview, reports, team roster, field work, map, responses, governance,
+ * documents) follow can_read_project / area review: project managers,
+ * organization admins and survey managers see the whole project, area focal
+ * persons see their assigned geography. Recruitment, cases and activity
+ * need can_manage_project; finance needs can_manage_project_funding
+ * (platform finance or the owning organization admin — never a project
+ * manager, focal person or survey manager alone). No relationship, no tabs.
+ */
+export function getAuthorizedProjectTabs(capabilities: CapabilityContract): ProjectWorkspaceTabId[] {
+  const managesProject = capabilities.manageWorkspaceProject;
+  if (!managesProject && !capabilities.areaFocalPerson) return [];
+  const tabs: ProjectWorkspaceTabId[] = [
+    'reports', 'overview', 'team', 'field-work', 'map', 'responses', 'governance', 'documents',
+  ];
+  if (managesProject) tabs.push('recruitment', 'cases', 'activity');
+  if (capabilities.manageWorkspaceFinance) tabs.push('finance');
+  return tabs;
 }

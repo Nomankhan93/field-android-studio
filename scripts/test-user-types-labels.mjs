@@ -80,7 +80,7 @@ ok('docs/USER-TYPES.md is the canonical taxonomy', () => {
     'worker_enrollment', 'Suspending the membership',
     'Two-door signup', 'invited/assigned by their organization',
     'promoted by a Super Admin only', 'metadata-only',
-    'Global `audit_events` read', 'Staff navigation visibility',
+    'Global `audit_events` read', 'strictly capability-matched',
     'no role is deleted',
   ]) assert.ok(doc.includes(needle), `USER-TYPES.md mentions: ${needle}`);
 });
@@ -97,10 +97,14 @@ ok('docs/PERMISSIONS.md hosted state is truthful (00920-00940 pushed, F3 closed)
   assert.match(doc, /\[User types\]\(USER-TYPES\.md\)/);
 });
 
-ok('auditor access/nav and specialist roles unchanged', () => {
+ok('specialist roles retained; staff nav capability-matched (step 1, 2026-12-29)', () => {
   const cap = read('src/app/capabilityContract.ts');
   assert.match(cap, /staffRoles = new Set\(\['admin', 'super_admin', 'volunteer_manager', 'ngo_manager', 'auditor', 'survey_manager'\]\)/);
-  assert.match(cap, /pages\.push\('Partner NGOs', 'Survey projects', 'Verification'\)/);
+  // Superseded pin: Partner NGOs/Survey projects/Verification were once
+  // pushed for every staff role; step 1 gates each on its capability.
+  assert.doesNotMatch(cap, /pages\.push\('Partner NGOs', 'Survey projects', 'Verification'\)/);
+  assert.match(cap, /reviewOrganizations\) pages\.push\('NGO applications', 'Organization Settings', 'Partner NGOs'\)/);
+  assert.match(cap, /manageSurveys\) pages\.push\('Survey projects'\)/);
 });
 
 console.log(`\n${passed} user-types label checks passed`);
