@@ -210,10 +210,10 @@ ok('shell, project workspace and in-screen actions consume the contract', () => 
   assert.doesNotMatch(verification, /\{kinds\.map/);
 });
 
-ok('no migration and no server authority change in step 1', () => {
+ok('migration head is step 3 server authority 00950', () => {
   const migrations = readdirSync('supabase/migrations').filter((name) => name.endsWith('.sql')).sort();
-  assert.equal(migrations.length, 123);
-  assert.equal(migrations[migrations.length - 1], '20261013000940_survey_consent_ordering.sql');
+  assert.equal(migrations.length,124);
+  assert.equal(migrations[migrations.length - 1], '20261013000950_server_authority_step3.sql');
 });
 
 console.log(`\n${passed} FieldLance step 1 role-based screens scenarios passed.`);

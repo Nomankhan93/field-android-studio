@@ -1,4 +1,5 @@
 import {directoryCache,readDirectory} from './directory';
+import {ORGANIZATION_DIRECTORY_COLUMNS,fetchOrganizationContactDetail} from '../lib/organizationContact';
 import {workspaceLifecycle,workspaceAuthorityKey,contextWorkspaceIds} from './workspaceLifecycle';
 import {useDirectoryPage} from './DirectoryPage';
 const SurveyReviewQueue=lazy(()=>import("../features/surveys/SurveyReviewQueue").then(m=>({default:m.SurveyReviewQueue})));
@@ -199,6 +200,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
     [selectedDetailState, setSelectedDetailState] = useState<"idle"|"loading"|"ready"|"pending-db"|"refused">("idle"),
     [focusedProject, setFocusedProject] = useState<Row | null>(null),
     [orgEdit, setOrgEdit] = useState<Row | null>(null),
+    orgEditContactFor = useRef<string>(""),
     [menu, setMenu] = useState(false),
     [showMfaPanel, setShowMfaPanel] = useState(false),
     [showPrivacyPanel, setShowPrivacyPanel] = useState(false),
@@ -417,6 +419,18 @@ export function Workspace({ session, openField }: { session: Session; openField:
       geographiesLoading.current = false;
     }
   }
+  // Step 3 (00950): phone/address are RPC-only; merge the entitled
+  // contact detail into the organization edit form when it opens.
+  useEffect(()=>{
+    const id=orgEdit?.id;
+    if(!id||page!=="Partner NGOs"||orgEdit.phone!==undefined||orgEditContactFor.current===id)return;
+    orgEditContactFor.current=id;
+    let live=true;
+    fetchOrganizationContactDetail(id)
+      .then(detail=>{if(live)setOrgEdit(current=>current?.id===id?{...current,phone:detail.phone,address:detail.address}:current)})
+      .catch(()=>{});
+    return()=>{live=false};
+  },[orgEdit,page]);
   async function ensureAccounts() {
     if(!accessRef.current)return;
     const global = scopeRef.current==='poem' && ['admin','super_admin'].includes(accountRef.current?.platform_role);
@@ -496,7 +510,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
     if(oldAccess && (oldScopes!==newScopes || accountRef.current?.platform_role!==refreshedAccount.platform_role || assignmentAuthorityRef.current!==assignmentKey))clearAccessContext();
     try {
       const [organizations, memberships, projects] = await Promise.all([
-        ids.length ? readDirectory<Row>((start,end)=>db!.from('organizations').select('*',{count:'exact'}).in('id',ids).order('id').range(start,end),row=>row.id,current) : Promise.resolve([] as Row[]),
+        ids.length ? readDirectory<Row>((start,end)=>db!.from('organizations').select(ORGANIZATION_DIRECTORY_COLUMNS,{count:'exact'}).in('id',ids).order('id').range(start,end),row=>row.id,current) : Promise.resolve([] as Row[]),
         ids.length ? readDirectory<Row>((start,end)=>db!.from('organization_memberships').select('*',{count:'exact'}).eq('user_id',session.user.id).in('organization_id',ids).order('organization_id').order('user_id').range(start,end),row=>row.organization_id+':'+row.user_id,current) : Promise.resolve([] as Row[]),
         projectIds.length ? readDirectory<Row>((start,end)=>db!.from('survey_projects').select('*',{count:'exact'}).in('id',projectIds).order('id').range(start,end),row=>row.id,current) : Promise.resolve([] as Row[]),
       ]);
@@ -526,7 +540,7 @@ export function Workspace({ session, openField }: { session: Session; openField:
     if(scope.startsWith('project:')&&!tenant)return;
     await directories.organizations.load(
       (start,end) => {
-        const query=db!.from('organizations').select('*', {count:'exact'});
+        const query=db!.from('organizations').select(ORGANIZATION_DIRECTORY_COLUMNS, {count:'exact'});
         return (tenant?query.eq('id',tenant):scope==='poem'?query:query.eq('status','active')).order('name').order('id').range(start,end);
       },
       row => row.id, setOrgs, setError,
